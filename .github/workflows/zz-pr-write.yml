@@ -1,0 +1,10 @@
+name: zz pr-write
+on:
+  pull_request:
+    types: [ opened, reopened ]
+permissions: { pull-requests: write }
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ok
