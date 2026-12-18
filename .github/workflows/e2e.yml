@@ -1,0 +1,127 @@
+name: E2E
+
+# 세 저장소(백엔드·AI·프론트)를 함께 띄워 E2E를 실행한다.
+# - 각 저장소의 PR: 그 저장소의 e2e.yml이 이 워크플로를 호출한다(PR 코드 + 나머지 두 저장소의 기본 브랜치).
+# - 매일 03:00(KST): 세 저장소의 기본 브랜치 조합.
+# - 수동 실행: 저장소별 브랜치·커밋을 지정한다.
+# 결과는 PR에 표시만 하고 머지를 막지 않는다(필수 검사 아님).
+
+on:
+  workflow_call:
+    inputs:
+      backend_repo: { type: string, default: FitTruck/Isajjim-Backend }
+      backend_ref: { type: string, default: "" }
+      ai_repo: { type: string, default: FitTruck/boxer-Isajjim }
+      ai_ref: { type: string, default: "" }
+      frontend_repo: { type: string, default: FitTruck/Isajjim-Frontend }
+      frontend_ref: { type: string, default: "" }
+      e2e_ref: { type: string, default: main }
+  workflow_dispatch:
+    inputs:
+      backend_ref: { description: "백엔드 브랜치·커밋 (비우면 기본 브랜치)", type: string, default: "" }
+      ai_ref: { description: "AI 브랜치·커밋 (비우면 기본 브랜치)", type: string, default: "" }
+      frontend_ref: { description: "프론트엔드 브랜치·커밋 (비우면 기본 브랜치)", type: string, default: "" }
+  schedule:
+    - cron: "0 18 * * *"
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      BACKEND_REPO: ${{ inputs.backend_repo || 'FitTruck/Isajjim-Backend' }}
+      AI_REPO: ${{ inputs.ai_repo || 'FitTruck/boxer-Isajjim' }}
+      FRONTEND_REPO: ${{ inputs.frontend_repo || 'FitTruck/Isajjim-Frontend' }}
+    steps:
+      # 호출한 저장소가 아니라 이 저장소의 테스트 코드를 받는다.
+      - uses: actions/checkout@v4
+        with:
+          repository: FitTruck/isajjim-e2e
+          ref: ${{ inputs.e2e_ref || github.sha }}
+          path: isajjim-e2e
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ env.BACKEND_REPO }}
+          ref: ${{ inputs.backend_ref }}
+          path: Isajjim-Backend
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ env.AI_REPO }}
+          ref: ${{ inputs.ai_ref }}
+          path: boxer-Isajjim
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ env.FRONTEND_REPO }}
+          ref: ${{ inputs.frontend_ref }}
+          path: Isajjim-Frontend
+          persist-credentials: false
+
+      - name: 테스트한 커밋 기록
+        run: |
+          {
+            echo "### E2E 대상"
+            echo "| 저장소 | 커밋 |"
+            echo "|---|---|"
+            for dir in isajjim-e2e Isajjim-Backend boxer-Isajjim Isajjim-Frontend; do
+              echo "| $dir | \`$(git -C "$dir" log -1 --format='%h %s')\` |"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # AI 이미지(PyTorch CPU)와 나머지 이미지를 받을 공간을 확보한다.
+      - name: 디스크 공간 확보
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && df -h /
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: isajjim-e2e/package-lock.json
+      - name: 테스트 도구 설치
+        working-directory: isajjim-e2e
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+
+      - name: 스택 기동과 E2E 실행
+        working-directory: isajjim-e2e
+        run: bash scripts/run.sh
+
+      - name: 실패 원인 요약
+        if: failure()
+        working-directory: isajjim-e2e
+        run: |
+          {
+            echo "### 실패한 서비스 로그 (오류 줄, 서비스당 최근 40줄)"
+            for log in logs/*.log; do
+              [ -f "$log" ] || continue
+              errors=$(grep -inE "error|exception|fatal|failed" "$log" | tail -40 || true)
+              [ -n "$errors" ] || continue
+              echo "<details><summary>$(basename "$log")</summary>"
+              echo
+              echo '```'
+              echo "$errors" | cut -c1-400
+              echo '```'
+              echo "</details>"
+            done
+            echo
+            echo "전체 로그와 Playwright 리포트는 아래 Artifacts의 \`e2e-results\`에 있습니다."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # 성공해도 서비스 로그를 남겨 실패한 실행과 비교할 수 있게 한다.
+      - name: 로그·리포트 저장
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-results
+          path: |
+            isajjim-e2e/logs/
+            isajjim-e2e/playwright-report/
+            isajjim-e2e/test-results/
+          retention-days: 14
+          if-no-files-found: ignore

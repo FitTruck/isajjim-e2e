@@ -1,27 +1,37 @@
 #!/usr/bin/env bash
-# One command: build and start the stack, run the tests, keep logs on failure.
+# One command: build and start the stack, run the tests, save service logs.
 #   bash scripts/run.sh            # run and tear down
 #   KEEP=1 bash scripts/run.sh     # leave the stack running for debugging
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export E2E_DIR="$PWD"
+# Playwright empties test-results/ when it starts, so logs live apart from it.
+logs=logs
+
+collect_logs() {
+  mkdir -p "$logs"
+  docker compose ps -a > "$logs/compose-ps.txt" 2>&1 || true
+  for service in backend ai frontend storage storage-init mysql redis fixtures; do
+    docker compose logs --no-color --timestamps "$service" > "$logs/$service.log" 2>&1 || true
+  done
+}
+
+cleanup() {
+  collect_logs
+  if [ "${KEEP:-0}" != "1" ]; then
+    docker compose down -v --remove-orphans > /dev/null 2>&1 || true
+  fi
+}
+# Logs are kept whether the build, the startup or a test fails.
+trap cleanup EXIT
 
 node scripts/setup.mjs
-docker compose up --build -d
+rm -rf "$logs" && mkdir -p "$logs"
+docker compose up --build -d 2>&1 | tee "$logs/compose-up.log"
 
 status=0
 npx playwright test "$@" || status=$?
-
 if [ "$status" -ne 0 ]; then
-  mkdir -p test-results
-  docker compose ps -a > test-results/compose-ps.txt
-  for service in backend ai storage-init frontend; do
-    docker compose logs --no-color "$service" > "test-results/$service.log" 2>&1 || true
-  done
-  echo "E2E failed. Service logs: test-results/*.log, report: npx playwright show-report"
-fi
-
-if [ "${KEEP:-0}" != "1" ]; then
-  docker compose down -v --remove-orphans
+  echo "E2E failed. Service logs: $logs/*.log, report: npx playwright show-report"
 fi
 exit "$status"

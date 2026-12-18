@@ -23,7 +23,7 @@ npm run e2e                 # 빌드 → 기동 → 테스트 → 정리
 KEEP=1 npm run e2e          # 실패 원인을 보려면 스택을 남긴다
 ```
 
-실패하면 서비스 로그가 `test-results/*.log`에, 화면 기록이 `npx playwright show-report`에 남는다.
+서비스 로그는 성공·실패와 관계없이 `logs/*.log`에 남는다(`compose-up.log`는 이미지 빌드·기동 기록). 실패한 테스트의 화면·추적 기록은 `npx playwright show-report`로 본다.
 
 ## 구성
 
