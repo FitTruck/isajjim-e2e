@@ -1,9 +1,13 @@
 # Builds Isajjim-Backend from source (build context = the backend repository).
 FROM eclipse-temurin:17-jdk AS build
 WORKDIR /src
+# Dependencies get their own layer, so CI can reuse it from the build cache
+# until build.gradle, settings.gradle or the wrapper change.
+COPY gradlew settings.gradle build.gradle ./
+COPY gradle gradle
+RUN sh gradlew --no-daemon --quiet dependencies > /dev/null
 COPY . .
-RUN --mount=type=cache,target=/root/.gradle \
-    ./gradlew --no-daemon bootJar -x test
+RUN sh gradlew --no-daemon bootJar -x test
 
 FROM eclipse-temurin:17-jre
 ENV TZ=Asia/Seoul

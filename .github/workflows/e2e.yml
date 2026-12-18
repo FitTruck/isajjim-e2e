@@ -73,9 +73,10 @@ jobs:
             done
           } >> "$GITHUB_STEP_SUMMARY"
 
-      # AI 이미지(PyTorch CPU)와 나머지 이미지를 받을 공간을 확보한다.
-      - name: 디스크 공간 확보
-        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && df -h /
+      # 이미지 레이어를 GitHub Actions 캐시에 저장·재사용한다(compose.ci.yaml).
+      # 캐시는 실행된 저장소별로 따로 쌓인다(PR은 그 저장소, 야간·수동 실행은 isajjim-e2e).
+      - uses: docker/setup-buildx-action@v4
+      - uses: crazy-max/ghaction-github-runtime@v4
 
       - uses: actions/setup-node@v7
         with:
@@ -90,6 +91,8 @@ jobs:
 
       - name: 스택 기동과 E2E 실행
         working-directory: isajjim-e2e
+        env:
+          COMPOSE_FILE: compose.yaml:compose.ci.yaml
         run: bash scripts/run.sh
 
       - name: 실패 원인 요약
