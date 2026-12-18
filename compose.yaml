@@ -1,0 +1,108 @@
+# Isajjim cross-service E2E stack.
+#
+# backend, ai, storage, fixtures and frontend share one network namespace
+# (the `pod` container), so every service reaches the others at localhost.
+# This mirrors how a browser sees the system and satisfies the backend's
+# rule that credentials go only to HTTPS or loopback addresses.
+#
+# Generated secrets and keys live in .e2e/ (see scripts/setup.mjs).
+
+name: isajjim-e2e
+
+x-pod: &pod
+  network_mode: service:pod
+
+services:
+  pod:
+    image: registry.k8s.io/pause:3.10
+    ports:
+      - "127.0.0.1:8080:8080" # backend
+      - "127.0.0.1:8000:8000" # ai
+      - "127.0.0.1:9000:9000" # object storage (S3 compatible)
+      - "127.0.0.1:8081:8081" # frontend (web build)
+      - "127.0.0.1:8090:80"   # fixtures: fake Kakao JWKS
+
+  mysql:
+    image: mysql:8.4
+    env_file: .e2e/mysql.env
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "--silent"]
+      interval: 3s
+      retries: 40
+
+  redis:
+    image: redis:7.4-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      retries: 20
+
+  # SeaweedFS stands in for S3 (MinIO no longer publishes community images).
+  # Ports moved off its defaults where they would collide inside the pod.
+  storage:
+    <<: *pod
+    image: chrislusf/seaweedfs:4.58
+    command:
+      - server
+      - -dir=/data
+      - -ip.bind=0.0.0.0
+      - -volume.port=8380
+      - -s3
+      - -s3.port=9000
+      - -s3.port.iceberg=0
+      - -s3.port.lance=0
+      - -s3.config=/e2e/s3.json
+      - -s3.allowedOrigins=http://localhost:8081
+    volumes:
+      - ./.e2e/s3.json:/e2e/s3.json:ro
+
+  storage-init:
+    <<: *pod
+    image: chrislusf/seaweedfs:4.58
+    depends_on: [storage]
+    entrypoint: ["/bin/sh", "-c"]
+    # Read access for anonymous users is granted in s3.json, as the AI server
+    # downloads photos by URL just like it does from the production bucket.
+    command:
+      - >-
+        until echo "s3.bucket.list" | weed shell -master=localhost:9333 >/dev/null 2>&1;
+        do sleep 1; done;
+        echo "s3.bucket.create -name isajjim-e2e" | weed shell -master=localhost:9333 &&
+        until wget -O /dev/null http://localhost:9000/ 2>&1 | grep -q 'HTTP/'; do sleep 1; done
+    # Done once the S3 gateway answers at all; anonymous listing is meant to be refused (403).
+
+  fixtures:
+    <<: *pod
+    image: nginx:1.27-alpine
+    volumes:
+      - ./.e2e/public:/usr/share/nginx/html:ro
+
+  backend:
+    <<: *pod
+    build:
+      context: ${BACKEND_DIR:-../Isajjim-Backend}
+      dockerfile: ${E2E_DIR:-../isajjim-e2e}/docker/backend.Dockerfile
+    env_file: .e2e/backend.env
+    volumes:
+      - ./.e2e/firebaseKey.json:/e2e/firebaseKey.json:ro
+    depends_on:
+      mysql: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      storage-init: { condition: service_completed_successfully }
+
+  ai:
+    <<: *pod
+    build:
+      context: ${AI_DIR:-../boxer-Isajjim}
+      args:
+        # CPU wheels: the fake pipeline needs no GPU.
+        PYTORCH_CUDA_INDEX_URL: https://download.pytorch.org/whl/cpu
+    env_file: .e2e/ai.env
+
+  frontend:
+    <<: *pod
+    build:
+      context: ${FRONTEND_DIR:-../Isajjim-Frontend}
+      dockerfile: ${E2E_DIR:-../isajjim-e2e}/docker/frontend.Dockerfile
+      args:
+        BACKEND_DOMAIN: http://localhost:8080

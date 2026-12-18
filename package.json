@@ -1,0 +1,15 @@
+{
+  "name": "isajjim-e2e",
+  "private": true,
+  "type": "commonjs",
+  "scripts": {
+    "setup": "node scripts/setup.mjs",
+    "e2e": "bash scripts/run.sh",
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^22.20.8",
+    "typescript": "^5.9.3"
+  }
+}
