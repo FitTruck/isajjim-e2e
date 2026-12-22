@@ -89,3 +89,16 @@ test('user changes the name, then withdraws and loses access', async ({ page, re
   const renewal = await request.post(`${BACKEND}/api/v1/users/reissue`, { data: { refreshToken: session.refreshToken } });
   expect(renewal.status(), 'the refresh token ends with the account').toBe(401);
 });
+
+test('partner applicant is told what is missing from the form', async ({ page, request }) => {
+  await login(page, await signUp(request));
+  await page.goto(`${FRONTEND}/partner/apply`);
+
+  // The click does not return until the dialog is closed, so handle it as it opens.
+  const notice = page.waitForEvent('dialog', { timeout: 10_000 }).then(async dialog => {
+    await dialog.accept();
+    return dialog.message();
+  });
+  await page.getByText('신청하기', { exact: true }).click();
+  expect(await notice).toContain('업체명을 입력해주세요.');
+});
