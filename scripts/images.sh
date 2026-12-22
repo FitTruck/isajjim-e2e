@@ -70,7 +70,9 @@ publish() {
   for service in "${services[@]}"; do
     tag=$(tag "$service")
     if docker manifest inspect "$IMAGE:$tag" > /dev/null 2>&1; then report "$tag: 이미 있음"; continue; fi
+    # --allow: the sources lie next to this repository.
     docker buildx bake -f compose.yaml -f compose.ci.yaml "$service" --push --provenance=false \
+      --allow=fs.read=.. \
       --set "$service.tags=$IMAGE:$tag" \
       --set "$service.cache-to=type=registry,ref=$IMAGE:$service-cache,mode=max,image-manifest=true"
     report "$tag: 게시"
