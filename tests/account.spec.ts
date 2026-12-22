@@ -22,6 +22,21 @@ test('a rejected access token is renewed without signing in again', async ({ pag
   await expect(page).toHaveURL(`${FRONTEND}/my-estimate`);
 });
 
+test('logging out ends the session on the server as well', async ({ page, request }) => {
+  const session = await signUp(request);
+  await login(page, session);
+  await page.goto(`${FRONTEND}/settings`);
+  await button(page, '로그아웃').click();
+  await expect(page).toHaveURL(`${FRONTEND}/login`);
+
+  const kept = await page.evaluate(() => [localStorage.getItem('accessToken'), localStorage.getItem('refreshToken')]);
+  expect(kept).toEqual([null, null]);
+  // Someone who copied the tokens must not be able to keep using the account.
+  expect((await request.get(`${BACKEND}/api/v1/users/me`, { headers: auth(session) })).status()).toBe(401);
+  const renewal = await request.post(`${BACKEND}/api/v1/users/reissue`, { data: { refreshToken: session.refreshToken } });
+  expect(renewal.status()).toBe(401);
+});
+
 test('partner application is stored with its registration document', async ({ page, request }) => {
   const session = await signUp(request);
   await login(page, session);
