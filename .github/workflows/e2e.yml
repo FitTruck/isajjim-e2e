@@ -2,6 +2,7 @@ name: E2E
 
 # 세 저장소(백엔드·AI·프론트)를 함께 띄워 E2E를 실행한다.
 # - 각 저장소의 PR: 그 저장소의 e2e.yml이 이 워크플로를 호출한다(PR 코드 + 나머지 두 저장소의 기본 브랜치).
+# - 이 저장소의 PR: pr.yml이 같은 방식으로 호출하고 테스트를 3번씩 반복한다.
 # - 매일 03:00(KST): 세 저장소의 기본 브랜치 조합.
 # - 수동 실행: 저장소별 브랜치·커밋을 지정한다.
 # 결과는 PR에 표시만 하고 머지를 막지 않는다(필수 검사 아님).
@@ -16,6 +17,7 @@ on:
       frontend_repo: { type: string, default: FitTruck/Isajjim-Frontend }
       frontend_ref: { type: string, default: "" }
       e2e_ref: { type: string, default: main }
+      repeat: { type: number, default: 1 }
   workflow_dispatch:
     inputs:
       backend_ref: { description: "백엔드 브랜치·커밋 (비우면 기본 브랜치)", type: string, default: "" }
@@ -93,7 +95,7 @@ jobs:
         working-directory: isajjim-e2e
         env:
           COMPOSE_FILE: compose.yaml:compose.ci.yaml
-        run: bash scripts/run.sh
+        run: bash scripts/run.sh --repeat-each=${{ inputs.repeat || 1 }}
 
       - name: 실패 원인 요약
         if: failure()

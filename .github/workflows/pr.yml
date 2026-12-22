@@ -1,0 +1,54 @@
+name: PR E2E
+
+# 이 저장소의 PR: 바뀐 테스트가 실제 스택에서 통과하는지 머지 전에 확인한다.
+# 다른 세 저장소의 기본 브랜치와 함께 돌린다. 단, 이름이 같은 브랜치로 열린 PR이 있으면
+# 그 PR의 커밋을 쓴다. 화면 수정과 그 테스트처럼 함께 머지할 변경은 브랜치 이름을 맞춘다.
+on:
+  pull_request:
+    branches: [main]
+    paths-ignore:
+      - '**.md'
+
+concurrency:
+  group: pr-e2e-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    name: 타입 검사와 짝 PR 찾기
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      backend: ${{ steps.pair.outputs.backend }}
+      ai: ${{ steps.pair.outputs.ai }}
+      frontend: ${{ steps.pair.outputs.frontend }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx tsc --noEmit
+      - name: 짝 PR 찾기
+        id: pair
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OWNER: ${{ github.repository_owner }}
+          BRANCH: ${{ github.head_ref }}
+        run: bash scripts/find-pairs.sh >> "$GITHUB_OUTPUT"
+
+  e2e:
+    needs: prepare
+    uses: ./.github/workflows/e2e.yml
+    with:
+      e2e_ref: ${{ github.sha }}
+      backend_ref: ${{ needs.prepare.outputs.backend }}
+      ai_ref: ${{ needs.prepare.outputs.ai }}
+      frontend_ref: ${{ needs.prepare.outputs.frontend }}
+      repeat: 3 # 가끔 실패하는 테스트를 머지 전에 찾는다
