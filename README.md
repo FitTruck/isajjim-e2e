@@ -36,6 +36,7 @@ KEEP=1 npm run e2e          # 실패 원인을 보려면 스택을 남긴다
 - **AI**: `PIPELINE_MODE=fake`. 사진 다운로드·API·콜백은 실제 코드이고, 모델 추론만 고정 결과(소파, 식탁)로 바꾼다. GPU 없이 CPU에서 돈다.
 - **저장소**: SeaweedFS가 S3를 대신한다(`INFRA_AWS_S3_ENDPOINT`).
 - **로그인**: 앱 로그인 API(`/api/v1/auth/oauth/register`)에 테스트용 카카오 ID 토큰을 보낸다. 백엔드는 가짜 JWKS로 서명을 검증한다. 우회 API는 없다.
+- **이 저장소의 PR**: 타입 검사 뒤 전체 테스트를 3번씩 반복한다. 다른 저장소에 이름이 같은 브랜치의 열린 PR이 있으면 그 커밋과 함께 돌린다. 항상 통과하는 테스트는 자동으로 걸러지지 않으므로, 새 테스트는 고치기 전 코드에서 실패하는지 확인해 PR에 적는다.
 - **CI 캐시**: GitHub Actions에서는 `compose.ci.yaml`로 이미지 레이어를 Actions 캐시에 저장해, 의존성이 그대로면 Gradle·npm·pip 설치를 다시 하지 않는다.
 - **비밀값**: `scripts/setup.mjs`가 실행마다 `.e2e/`에 일회용 값을 만든다. 실제 비밀값은 쓰지 않는다.
 
