@@ -1,6 +1,6 @@
 # isajjim-e2e
 
-Isajjim-Frontend, Isajjim-Backend, boxer-Isajjim(AI)을 함께 띄워 핵심 흐름을 확인하는 E2E 테스트.
+Isajjim-Frontend, Isajjim-Backend, Isajjim-AI(로컬 폴더 이름은 `boxer-Isajjim`)를 함께 띄워 핵심 흐름을 확인하는 E2E 테스트.
 
 ## 무엇을 확인하나
 
@@ -38,7 +38,7 @@ KEEP=1 npm run e2e          # 실패 원인을 보려면 스택을 남긴다
 - **저장소**: SeaweedFS가 S3를 대신한다(`INFRA_AWS_S3_ENDPOINT`).
 - **로그인**: 앱 로그인 API(`/api/v1/auth/oauth/register`)에 테스트용 카카오 ID 토큰을 보낸다. 백엔드는 가짜 JWKS로 서명을 검증한다. 우회 API는 없다.
 - **이 저장소의 PR**: 타입 검사 뒤 전체 테스트를 3번씩 반복한다. 다른 저장소에 이름이 같은 브랜치의 열린 PR이 있으면 그 커밋과 함께 돌린다. 항상 통과하는 테스트는 자동으로 걸러지지 않으므로, 새 테스트는 고치기 전 코드에서 실패하는지 확인해 PR에 적는다.
-- **CI 캐시**: GitHub Actions에서는 `compose.ci.yaml`로 이미지 레이어를 Actions 캐시에 저장해, 의존성이 그대로면 Gradle·npm·pip 설치를 다시 하지 않는다.
+- **CI 이미지 재사용**: 세 저장소 기본 브랜치의 이미지를 비공개 패키지 `ghcr.io/fittruck/isajjim-e2e`에 커밋별로 두고(`images.yml`, 매시간 확인), E2E는 바뀐 저장소만 빌드한다. 이미지가 없거나 읽을 권한이 없으면 소스에서 빌드하므로 결과는 같고 시간만 더 걸린다. 다른 저장소가 받으려면 패키지 설정의 Manage Actions access에서 읽기 권한을 주고, 그 저장소의 `e2e.yml`에 `packages: read`를 적는다.
 - **비밀값**: `scripts/setup.mjs`가 실행마다 `.e2e/`에 일회용 값을 만든다. 실제 비밀값은 쓰지 않는다.
 
 ## 다루지 않는 것

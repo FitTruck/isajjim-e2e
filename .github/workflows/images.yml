@@ -1,0 +1,52 @@
+name: 이미지 게시
+
+# 세 저장소 기본 브랜치의 이미지를 미리 빌드해 비공개 패키지(ghcr.io/fittruck/isajjim-e2e)에 둔다.
+# E2E는 이 이미지를 받아 쓰고, 아직 없는 커밋만 직접 빌드한다. 이미지를 올리는 곳은 여기뿐이다.
+# 매시간 확인하며, 바뀐 커밋이 없으면 아무것도 빌드하지 않는다.
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths: &build-files
+      - .github/workflows/images.yml
+      - scripts/images.sh
+      - compose.yaml
+      - compose.ci.yaml
+      - docker/**
+  push:
+    branches: [main]
+    paths: *build-files
+
+concurrency: images
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish:
+    # 포크에서 온 PR에는 쓰기 권한이 없다.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with: { path: isajjim-e2e, persist-credentials: false }
+      - uses: actions/checkout@v7
+        with: { repository: FitTruck/Isajjim-Backend, path: Isajjim-Backend, persist-credentials: false }
+      - uses: actions/checkout@v7
+        with: { repository: FitTruck/Isajjim-AI, path: boxer-Isajjim, persist-credentials: false }
+      - uses: actions/checkout@v7
+        with: { repository: FitTruck/Isajjim-Frontend, path: Isajjim-Frontend, persist-credentials: false }
+      # 중간 단계까지 캐시로 올리려면 기본 빌더로는 안 된다.
+      - uses: docker/setup-buildx-action@v4
+      - run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: 없는 이미지만 빌드해 게시
+        run: bash isajjim-e2e/scripts/images.sh publish
+      - name: 오래된 이미지 삭제
+        if: github.event_name != 'pull_request'
+        run: bash isajjim-e2e/scripts/images.sh clean

@@ -27,7 +27,9 @@ trap cleanup EXIT
 
 node scripts/setup.mjs
 rm -rf "$logs" && mkdir -p "$logs"
-docker compose up --build -d 2>&1 | tee "$logs/compose-up.log"
+build=--build
+[ "${SKIP_BUILD:-0}" = 1 ] && build= # CI has prepared the images already
+docker compose up $build -d 2>&1 | tee "$logs/compose-up.log"
 
 status=0
 npx playwright test "$@" || status=$?

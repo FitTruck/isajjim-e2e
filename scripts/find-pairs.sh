@@ -8,7 +8,7 @@ find_commit() {
   gh api --method GET "repos/$OWNER/$1/pulls" -f state=open -f head="$OWNER:$BRANCH" --jq '.[0].head.sha // ""'
 }
 
-for pair in backend=Isajjim-Backend ai=boxer-Isajjim frontend=Isajjim-Frontend; do
+for pair in backend=Isajjim-Backend ai=Isajjim-AI frontend=Isajjim-Frontend; do
   commit=$(find_commit "${pair#*=}")
   echo "${pair%%=*}=$commit"
   echo "${pair#*=}: ${commit:-default branch}" >&2

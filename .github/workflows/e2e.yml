@@ -12,7 +12,7 @@ on:
     inputs:
       backend_repo: { type: string, default: FitTruck/Isajjim-Backend }
       backend_ref: { type: string, default: "" }
-      ai_repo: { type: string, default: FitTruck/boxer-Isajjim }
+      ai_repo: { type: string, default: FitTruck/Isajjim-AI }
       ai_ref: { type: string, default: "" }
       frontend_repo: { type: string, default: FitTruck/Isajjim-Frontend }
       frontend_ref: { type: string, default: "" }
@@ -26,8 +26,8 @@ on:
   schedule:
     - cron: "0 18 * * *"
 
-permissions:
-  contents: read
+# 권한은 호출한 쪽이 정한다. 여기에 packages: read를 적으면 그 권한을 주지 않는 저장소에서는
+# E2E가 시작되지 않는다. 필요한 권한은 contents: read와 packages: read(이미지 재사용)뿐이다.
 
 jobs:
   e2e:
@@ -35,7 +35,7 @@ jobs:
     timeout-minutes: 45
     env:
       BACKEND_REPO: ${{ inputs.backend_repo || 'FitTruck/Isajjim-Backend' }}
-      AI_REPO: ${{ inputs.ai_repo || 'FitTruck/boxer-Isajjim' }}
+      AI_REPO: ${{ inputs.ai_repo || 'FitTruck/Isajjim-AI' }}
       FRONTEND_REPO: ${{ inputs.frontend_repo || 'FitTruck/Isajjim-Frontend' }}
     steps:
       # 호출한 저장소가 아니라 이 저장소의 테스트 코드를 받는다.
@@ -75,11 +75,6 @@ jobs:
             done
           } >> "$GITHUB_STEP_SUMMARY"
 
-      # 이미지 레이어를 GitHub Actions 캐시에 저장·재사용한다(compose.ci.yaml).
-      # 캐시는 실행된 저장소별로 따로 쌓인다(PR은 그 저장소, 야간·수동 실행은 isajjim-e2e).
-      - uses: docker/setup-buildx-action@v4
-      - uses: crazy-max/ghaction-github-runtime@v4
-
       - uses: actions/setup-node@v7
         with:
           node-version: 22
@@ -91,10 +86,23 @@ jobs:
           npm ci --no-audit --no-fund
           npx playwright install --with-deps chromium
 
+      # 게시된 이미지는 받아 쓰고, 없거나 받을 권한이 없는 것만 빌드한다(scripts/images.sh).
+      - name: 이미지 준비
+        working-directory: isajjim-e2e
+        shell: bash
+        env:
+          COMPOSE_FILE: compose.yaml:compose.ci.yaml
+          TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p logs
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin || echo "로그인 실패: 모두 빌드한다"
+          env -u TOKEN bash scripts/images.sh prepare 2>&1 | tee logs/images.log
+          docker logout ghcr.io
+
       - name: 스택 기동과 E2E 실행
         working-directory: isajjim-e2e
         env:
-          COMPOSE_FILE: compose.yaml:compose.ci.yaml
+          SKIP_BUILD: 1
         run: bash scripts/run.sh --repeat-each=${{ inputs.repeat || 1 }}
 
       - name: 실패 원인 요약
