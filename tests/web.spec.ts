@@ -1,21 +1,14 @@
 import { expect, test } from '@playwright/test';
-import { FRONTEND, ROOM_PHOTO, signUp } from './support/stack';
+import { button, login, pickRoomPhoto, unreadablePhoto } from './support/app';
+import { FRONTEND, signUp } from './support/stack';
 
 // The core user journey in the real web build: sign in, pick a photo, wait for
 // the AI analysis, and see the detected furniture with a truck estimate.
 
 test('user uploads a room photo and sees the analysed furniture', async ({ page, request }) => {
-  const session = await signUp(request);
-  const query = new URLSearchParams({ accessToken: session.accessToken, refreshToken: session.refreshToken });
-  await page.goto(`${FRONTEND}/oauth2/callback?${query}`);
-  await expect(page).toHaveURL(`${FRONTEND}/`);
-
-  await page.goto(`${FRONTEND}/upload`);
-  const chooser = page.waitForEvent('filechooser');
-  await page.getByRole('button', { name: '앨범에서 사진 추가' }).click();
-  await (await chooser).setFiles(ROOM_PHOTO);
-
-  await page.getByRole('button', { name: '다음', exact: true }).click();
+  await login(page, await signUp(request));
+  await pickRoomPhoto(page);
+  await button(page, '다음').click();
 
   await expect(page).toHaveURL(`${FRONTEND}/result`, { timeout: 90_000 });
   await expect(page.getByRole('heading', { name: '이삿짐 확인' })).toBeVisible();
@@ -23,7 +16,20 @@ test('user uploads a room photo and sees the analysed furniture', async ({ page,
   await expect(page.getByRole('button', { name: '식탁 위치 보기' })).toBeVisible();
 
   // The truck estimate is computed from the analysed sizes on the next step.
-  await page.getByRole('button', { name: '다음', exact: true }).click();
+  await button(page, '다음').click();
   await expect(page.getByRole('heading', { name: '분석 결과' })).toBeVisible();
   await expect(page.getByText(/톤 트럭/).first()).toBeVisible();
+});
+
+test('user is told when the photo could not be analysed', async ({ page, request }) => {
+  await login(page, await signUp(request));
+  // Only the stored bytes are damaged. The upload, the analysis and the failure callback are real.
+  await page.route(/X-Amz-Signature=/, route =>
+    route.request().method() === 'PUT' ? route.continue({ postData: unreadablePhoto }) : route.continue());
+  await pickRoomPhoto(page);
+  await button(page, '다음').click();
+
+  await expect(page.getByText('분석 결과를 불러오지 못했어요')).toBeVisible({ timeout: 60_000 });
+  await expect(button(page, '다시 시도')).toBeVisible();
+  await expect(page).toHaveURL(`${FRONTEND}/upload`);
 });
