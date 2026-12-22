@@ -89,7 +89,7 @@ write('backend.env', env({
   TOSS_FAIL_URL: 'http://localhost:8081/partner/credits/charge/fail',
   KAKAO_CLIENT_ID: stack.kakaoClientId,
   KAKAO_CLIENT_SECRET: 'e2e-unused',
-  KAKAO_ADMIN_KEY: 'e2e-unused',
+  KAKAO_ADMIN_KEY: '', // without a key, account withdrawal does not call the real Kakao API
   GOOGLE_CLIENT_ID: 'e2e-unused',
   GOOGLE_CLIENT_SECRET: 'e2e-unused',
   NAVER_CLIENT_ID: 'e2e-unused',

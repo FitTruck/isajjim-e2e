@@ -1,46 +1,13 @@
-import { readFileSync } from 'node:fs';
-import { expect, test, type APIRequestContext } from '@playwright/test';
-import { BACKEND, ROOM_PHOTO, signUp, type Session } from './support/stack';
+import { expect, test } from '@playwright/test';
+import { analysisOutcome, auth, createEstimate, getEstimate, roomPhoto, unreadablePhoto } from './support/app';
+import { BACKEND, signUp } from './support/stack';
 
 // The same requests the app makes, without a browser. When the web test fails,
 // this one tells whether the break is in the services or in the UI.
 
-const auth = (session: Session) => ({ Authorization: `Bearer ${session.accessToken}` });
-
-async function uploadRoomPhoto(request: APIRequestContext, session: Session): Promise<string> {
-  const signed = await request.post(`${BACKEND}/api/v1/presigned-url`, {
-    headers: auth(session), data: { folder: 'ROOM', fileNames: ['room.jpg'] },
-  });
-  expect(signed.status(), await signed.text()).toBe(200);
-  const { presignedUrl, fileUrl } = (await signed.json()).data.urls[0];
-
-  const put = await request.put(presignedUrl, {
-    headers: { 'Content-Type': 'image/jpeg' }, data: readFileSync(ROOM_PHOTO),
-  });
-  expect(put.status(), 'storage accepts the presigned upload').toBe(200);
-  return fileUrl;
-}
-
-async function analysisOutcome(request: APIRequestContext, session: Session, estimateId: number) {
-  let estimate: any;
-  await expect.poll(async () => {
-    const response = await request.get(`${BACKEND}/api/v1/estimates/${estimateId}`, { headers: auth(session) });
-    estimate = (await response.json()).data;
-    return estimate?.aiStatus;
-  }, { message: 'AI analysis finishes', timeout: 60_000, intervals: [500, 1000] })
-    .toMatch(/^(COMPLETED|FAILED)$/);
-  return estimate;
-}
-
 test('photo upload is analysed by the AI server and stored in millimetres', async ({ request }) => {
   const session = await signUp(request);
-  const fileUrl = await uploadRoomPhoto(request, session);
-
-  const created = await request.post(`${BACKEND}/api/v1/estimates`, {
-    headers: auth(session), data: { imageUrls: [fileUrl] },
-  });
-  expect(created.status(), await created.text()).toBe(200);
-  const estimateId = (await created.json()).data.estimateId;
+  const estimateId = await createEstimate(request, session, [roomPhoto]);
 
   const estimate = await analysisOutcome(request, session, estimateId);
   expect(estimate.aiStatus, 'AI callback was accepted (check ai/backend logs on failure)').toBe('COMPLETED');
@@ -51,6 +18,21 @@ test('photo upload is analysed by the AI server and stored in millimetres', asyn
   expect([sofa.width, sofa.depth, sofa.height]).toEqual([2000, 900, 850]);
 });
 
+test('analysis fails only when no photo could be read', async ({ request }) => {
+  const session = await signUp(request);
+
+  const none = await createEstimate(request, session, [unreadablePhoto]);
+  expect((await analysisOutcome(request, session, none)).aiStatus).toBe('FAILED');
+
+  const one = await createEstimate(request, session, [unreadablePhoto, roomPhoto]);
+  const estimate = await analysisOutcome(request, session, one);
+  expect(estimate.aiStatus).toBe('COMPLETED');
+  const counts = estimate.images
+    .sort((a: any, b: any) => a.imageId - b.imageId)
+    .map((image: any) => image.furnitureList.length);
+  expect(counts, 'furniture stays with the photo it was found in').toEqual([0, 2]);
+});
+
 test('callback without the shared token is rejected', async ({ request }) => {
   const attempts: Record<string, string>[] = [{}, { 'X-Internal-Token': 'wrong-token-wrong-token-wrong-token' }];
   for (const headers of attempts) {
@@ -59,4 +41,23 @@ test('callback without the shared token is rejected', async ({ request }) => {
     });
     expect(response.status()).toBe(401);
   }
+});
+
+test('an estimate is visible and editable only to its owner', async ({ request }) => {
+  const [owner, other] = [await signUp(request), await signUp(request)];
+  const estimateId = await createEstimate(request, owner, [roomPhoto]);
+  const before = await analysisOutcome(request, owner, estimateId);
+
+  const url = `${BACKEND}/api/v1/estimates/${estimateId}`;
+  const items = { items: [{ category: 'TRUCK', type: 'TRUCK_5_TON', quantity: 9 }] };
+  const quantity = { furnitureId: before.images[0].furnitureList[0].furnitureId, quantity: 9 };
+  for (const [headers, status] of [[auth(other), 403], [{}, 401]] as const) {
+    expect((await request.get(url, { headers })).status()).toBe(status);
+    expect((await request.patch(`${url}/items`, { headers, data: items })).status()).toBe(status);
+    expect((await request.patch(`${url}/furniture`, { headers, data: quantity })).status()).toBe(status);
+  }
+
+  const after = await getEstimate(request, owner, estimateId);
+  expect(after.items).toEqual(before.items);
+  expect(after.images[0].furnitureList).toEqual(before.images[0].furnitureList);
 });
