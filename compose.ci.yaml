@@ -1,16 +1,13 @@
-# CI only: reuse image layers between runs through the GitHub Actions cache.
-# Used as COMPOSE_FILE=compose.yaml:compose.ci.yaml (see .github/workflows/e2e.yml).
-# A cache that cannot be read or written only makes the build slower.
+# CI only: reuse image layers from the last published build (scripts/images.sh).
+# Used as COMPOSE_FILE=compose.yaml:compose.ci.yaml (see .github/workflows/).
+# A cache that cannot be read only makes the build slower.
 services:
   backend:
     build:
-      cache_from: ["type=gha,scope=e2e-backend"]
-      cache_to: ["type=gha,scope=e2e-backend,mode=max,ignore-error=true"]
+      cache_from: ["type=registry,ref=ghcr.io/fittruck/isajjim-e2e:backend-cache"]
   ai:
     build:
-      cache_from: ["type=gha,scope=e2e-ai"]
-      cache_to: ["type=gha,scope=e2e-ai,mode=max,ignore-error=true"]
+      cache_from: ["type=registry,ref=ghcr.io/fittruck/isajjim-e2e:ai-cache"]
   frontend:
     build:
-      cache_from: ["type=gha,scope=e2e-frontend"]
-      cache_to: ["type=gha,scope=e2e-frontend,mode=max,ignore-error=true"]
+      cache_from: ["type=registry,ref=ghcr.io/fittruck/isajjim-e2e:frontend-cache"]
