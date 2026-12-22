@@ -20,11 +20,11 @@ export async function login(page: Page, session: Session) {
   await expect(page).toHaveURL(`${FRONTEND}/`);
 }
 
-export async function pickRoomPhoto(page: Page) {
+export async function pickRoomPhoto(page: Page, count = 1) {
   await page.goto(`${FRONTEND}/upload`);
   const chooser = page.waitForEvent('filechooser');
   await button(page, '앨범에서 사진 추가').click();
-  await (await chooser).setFiles(ROOM_PHOTO);
+  await (await chooser).setFiles(Array(count).fill(ROOM_PHOTO));
 }
 
 export async function uploadPhotos(request: APIRequestContext, session: Session, photos: Buffer[]): Promise<string[]> {
