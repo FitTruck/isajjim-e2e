@@ -67,9 +67,11 @@ services:
       - >-
         until echo "s3.bucket.list" | weed shell -master=localhost:9333 >/dev/null 2>&1;
         do sleep 1; done;
-        echo "s3.bucket.create -name isajjim-e2e" | weed shell -master=localhost:9333 &&
+        { echo "s3.bucket.list" | weed shell -master=localhost:9333 | grep -qw isajjim-e2e ||
+          echo "s3.bucket.create -name isajjim-e2e" | weed shell -master=localhost:9333; } &&
         until wget -O /dev/null http://localhost:9000/ 2>&1 | grep -q 'HTTP/'; do sleep 1; done
     # Done once the S3 gateway answers at all; anonymous listing is meant to be refused (403).
+    # The bucket is created only if missing, so a stack left running from an earlier run still starts.
 
   fixtures:
     <<: *pod
