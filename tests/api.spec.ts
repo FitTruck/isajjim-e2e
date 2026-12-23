@@ -18,19 +18,16 @@ test('photo upload is analysed by the AI server and stored in millimetres', asyn
   expect([sofa.width, sofa.depth, sofa.height]).toEqual([2000, 900, 850]);
 });
 
-test('analysis fails only when no photo could be read', async ({ request }) => {
+test('analysis fails when any photo cannot be read', async ({ request }) => {
   const session = await signUp(request);
 
-  const none = await createEstimate(request, session, [unreadablePhoto]);
-  expect((await analysisOutcome(request, session, none)).aiStatus).toBe('FAILED');
-
-  const one = await createEstimate(request, session, [unreadablePhoto, roomPhoto]);
-  const estimate = await analysisOutcome(request, session, one);
-  expect(estimate.aiStatus).toBe('COMPLETED');
-  const counts = estimate.images
-    .sort((a: any, b: any) => a.imageId - b.imageId)
-    .map((image: any) => image.furnitureList.length);
-  expect(counts, 'furniture stays with the photo it was found in').toEqual([0, 2]);
+  // An estimate that silently misses a room is worse than asking for the photos again.
+  for (const photos of [[unreadablePhoto], [unreadablePhoto, roomPhoto]]) {
+    const estimateId = await createEstimate(request, session, photos);
+    const estimate = await analysisOutcome(request, session, estimateId);
+    expect(estimate.aiStatus, `${photos.length} photo(s)`).toBe('FAILED');
+    expect(estimate.images.flatMap((image: any) => image.furnitureList), 'no partial result is stored').toEqual([]);
+  }
 });
 
 test('callback without the shared token is rejected', async ({ request }) => {
