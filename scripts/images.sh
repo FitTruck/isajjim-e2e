@@ -26,7 +26,7 @@ tag() {
   local dir commit
   case $1 in
     backend) dir=${BACKEND_DIR:-../Isajjim-Backend} ;;
-    ai) dir=${AI_DIR:-../boxer-Isajjim} ;;
+    ai) dir=${AI_DIR:-../Isajjim-AI} ;;
     frontend) dir=${FRONTEND_DIR:-../Isajjim-Frontend} ;;
   esac
   commit=$(git -C "$dir" rev-parse HEAD) || return

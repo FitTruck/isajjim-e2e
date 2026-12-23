@@ -1,6 +1,6 @@
 # isajjim-e2e
 
-Isajjim-Frontend, Isajjim-Backend, Isajjim-AI(로컬 폴더 이름은 `boxer-Isajjim`)를 함께 띄워 핵심 흐름을 확인하는 E2E 테스트.
+Isajjim-Frontend, Isajjim-Backend, Isajjim-AI를 함께 띄워 핵심 흐름을 확인하는 E2E 테스트.
 
 ## 무엇을 확인하나
 
@@ -17,6 +17,9 @@ Isajjim-Frontend, Isajjim-Backend, Isajjim-AI(로컬 폴더 이름은 `boxer-Isa
 | `chat.spec.ts` 채팅 | 두 브라우저가 실시간으로 주고받고, 다시 열어도 대화가 남음. 방을 여는 중이나 연결이 끊긴 동안 온 메시지도 보임 |
 | `account.spec.ts` 계정 | 거부된 액세스 토큰 자동 재발급, 로그아웃 시 서버 세션 종료, 파트너 신청과 서류 업로드, 빠진 항목 안내, 이름 변경과 회원 탈퇴 |
 | `web.spec.ts` 사용자 흐름 | 실제 웹 빌드에서 사진 선택 → 분석 → 결과 화면에 가구와 트럭 표시 |
+| `box-order.spec.ts` 박스 접수 | 분석 후 규격 왕복 변경 → 최종 확인에서 다시 수정 → 박스·트럭 PATCH 본문과 서버 재조회 값 비교 |
+| `box-order.spec.ts` 운반 방법 | 시험용 책상 2개·커튼과 의류를 넣고 분해·접기 변경 → 원본 수량과 적재 단위 수 구분 → 규격을 바꿔도 운반 방법 유지 → 주문 재조회 |
+| `photo-items.spec.ts` 사진 연결 | 같은 사진을 두 파일로 업로드 → 두 번째 사진에서 수량 변경 → 첫 번째 사진·서버·적재 그림 대조. 미측정 소파는 기본 치수로 계산하고 화면에 알림 |
 
 웹 테스트가 실패하고 API 테스트가 통과하면 UI 문제, 둘 다 실패하면 서버 간 연동 문제다.
 
@@ -33,11 +36,23 @@ KEEP=1 npm run e2e          # 실패 원인을 보려면 스택을 남긴다
 
 서비스 로그는 성공·실패와 관계없이 `logs/*.log`에 남는다(`compose-up.log`는 이미지 빌드·기동 기록). 실패한 테스트의 화면·추적 기록은 `npx playwright show-report`로 본다.
 
+## 오프라인 포장 검증 도구
+
+프론트엔드와 이 저장소의 의존성, Chromium이 설치돼 있으면 다음 확인은 Docker 없이 실행할 수 있다.
+
+```sh
+(cd ../Isajjim-Frontend && npm run study:packing)
+node scripts/check-packing-study.mjs ../Isajjim-Frontend/dist/packing-study
+```
+
+마지막 인수를 합성 자료가 들어 있는 출력 폴더로 바꾸면 각 시험의 브라우저 저장 결과를 빌드 결과와 대조한다. 입력 연습, 책·식기 조건 변경, 잘못된 기록 거부와 복구, 미측정 집 구분, 8가지 화면 폭과 외부 요청 유무도 검사한다.
+
 ## 구성
 
 - **한 네트워크 공간**: backend, ai, storage, frontend가 `pod` 컨테이너의 네트워크를 공유한다. 브라우저와 서버가 같은 `localhost` 주소를 쓰고, 백엔드의 "HTTPS 또는 로컬 주소만" 규칙도 그대로 지킨다.
 - **Gemini**: 스택은 `AI_MODE=gemini`로 백엔드를 띄운다. 이 설정을 아는 백엔드는 AI 서버를 거치지 않고 Gemini API를 직접 부르며, `fixtures/gemini.js`가 그 API를 대신해 같은 고정 결과를 답한다. 읽을 수 없는 사진과 키가 없는 요청은 거절한다.
 - **AI**: `PIPELINE_MODE=fake`. 사진 다운로드·API·콜백은 실제 코드이고, 모델 추론만 고정 결과(소파, 식탁)로 바꾼다. GPU 없이 CPU에서 돈다.
+- 박스 접수 테스트는 외부 주소 검색을 대체한다. 의류 사례에서는 분석 조회에 두 묶음의 고정 치수 또는 규격별 추정량을 추가한다. 미측정 사례는 조회에서 소파 치수를 비운다. 중복 사진 검증은 조회 응답을 그대로 쓰며 수량 변경·접수·재조회에는 로컬 API를 사용한다.
 - **저장소**: SeaweedFS가 S3를 대신한다(`INFRA_AWS_S3_ENDPOINT`).
 - **로그인**: 앱 로그인 API(`/api/v1/auth/oauth/register`)에 테스트용 카카오 ID 토큰을 보낸다. 백엔드는 가짜 JWKS로 서명을 검증한다. 우회 API는 없다.
 - **이 저장소의 PR**: 타입 검사 뒤 전체 테스트를 3번씩 반복한다. 다른 저장소에 이름이 같은 브랜치의 열린 PR이 있으면 그 커밋과 함께 돌린다. 항상 통과하는 테스트는 자동으로 걸러지지 않으므로, 새 테스트는 고치기 전 코드에서 실패하는지 확인해 PR에 적는다.

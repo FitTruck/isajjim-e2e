@@ -39,7 +39,7 @@ jobs:
       - uses: actions/checkout@v7
         with: { repository: FitTruck/Isajjim-Backend, path: Isajjim-Backend, persist-credentials: false }
       - uses: actions/checkout@v7
-        with: { repository: FitTruck/Isajjim-AI, path: boxer-Isajjim, persist-credentials: false }
+        with: { repository: FitTruck/Isajjim-AI, path: Isajjim-AI, persist-credentials: false }
       - uses: actions/checkout@v7
         with:
           repository: FitTruck/Isajjim-Frontend
