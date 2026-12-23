@@ -55,7 +55,7 @@ jobs:
         with:
           repository: ${{ env.AI_REPO }}
           ref: ${{ inputs.ai_ref }}
-          path: boxer-Isajjim
+          path: Isajjim-AI
           persist-credentials: false
       - uses: actions/checkout@v7
         with:
@@ -75,7 +75,7 @@ jobs:
             echo "### E2E 대상"
             echo "| 저장소 | 커밋 |"
             echo "|---|---|"
-            for dir in isajjim-e2e Isajjim-Backend boxer-Isajjim Isajjim-Frontend; do
+            for dir in isajjim-e2e Isajjim-Backend Isajjim-AI Isajjim-Frontend; do
               echo "| $dir | \`$(git -C "$dir" log -1 --format='%h %s')\` |"
             done
           } >> "$GITHUB_STEP_SUMMARY"

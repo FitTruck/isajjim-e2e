@@ -97,7 +97,7 @@ services:
   ai:
     <<: *pod
     build:
-      context: ${AI_DIR:-../boxer-Isajjim}
+      context: ${AI_DIR:-../Isajjim-AI}
       args:
         # CPU wheels: the fake pipeline needs no GPU.
         PYTORCH_CUDA_INDEX_URL: https://download.pytorch.org/whl/cpu
