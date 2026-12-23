@@ -36,6 +36,7 @@ KEEP=1 npm run e2e          # 실패 원인을 보려면 스택을 남긴다
 ## 구성
 
 - **한 네트워크 공간**: backend, ai, storage, frontend가 `pod` 컨테이너의 네트워크를 공유한다. 브라우저와 서버가 같은 `localhost` 주소를 쓰고, 백엔드의 "HTTPS 또는 로컬 주소만" 규칙도 그대로 지킨다.
+- **Gemini**: 스택은 `AI_MODE=gemini`로 백엔드를 띄운다. 이 설정을 아는 백엔드는 AI 서버를 거치지 않고 Gemini API를 직접 부르며, `fixtures/gemini.js`가 그 API를 대신해 같은 고정 결과를 답한다. 읽을 수 없는 사진과 키가 없는 요청은 거절한다.
 - **AI**: `PIPELINE_MODE=fake`. 사진 다운로드·API·콜백은 실제 코드이고, 모델 추론만 고정 결과(소파, 식탁)로 바꾼다. GPU 없이 CPU에서 돈다.
 - **저장소**: SeaweedFS가 S3를 대신한다(`INFRA_AWS_S3_ENDPOINT`).
 - **로그인**: 앱 로그인 API(`/api/v1/auth/oauth/register`)에 테스트용 카카오 ID 토큰을 보낸다. 백엔드는 가짜 JWKS로 서명을 검증한다. 우회 API는 없다.

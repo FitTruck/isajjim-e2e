@@ -67,6 +67,7 @@ write('backend.env', env({
   LOCAL_DB_PASSWORD: stack.dbPassword,
   LOCAL_REDIS_HOST: 'redis',
   LOCAL_REDIS_PORT: 6379,
+  AI_MODE: 'gemini', // backends without this setting use the AI server below
   AI_USE_SERVER: 'true',
   AI_BASE_URL: 'http://localhost:8000',
   AUTH_TOKEN: stack.authToken,
@@ -81,7 +82,8 @@ write('backend.env', env({
   AWS_S3_BUCKET: stack.bucket,
   INFRA_AWS_S3_ENDPOINT: 'http://localhost:9000',
   INFRA_FIREBASE_KEYPATH: 'file:/e2e/firebaseKey.json',
-  GEMINI_MODEL: 'unused',
+  GOOGLE_GEMINI_BASE_URL: 'http://localhost:80', // the fake in fixtures/gemini.js
+  GEMINI_MODEL: 'gemini-e2e',
   GOOGLE_API_KEY: 'e2e-unused',
   TOSS_CLIENT_KEY: 'e2e-unused',
   TOSS_SECRET_KEY: 'e2e-unused',
