@@ -14,6 +14,9 @@ RUN sh gradlew --no-daemon bootJar -x test \
 
 FROM eclipse-temurin:17-jre
 ENV TZ=Asia/Seoul
+# The OpenCV library that compares photos loads GTK, although the server shows no window.
+RUN apt-get update && apt-get install -y --no-install-recommends libgtk2.0-0t64 \
+    && rm -rf /var/lib/apt/lists/*
 COPY --from=build /app.jar /app.jar
 USER 10001:10001
 ENTRYPOINT ["java", "-jar", "/app.jar"]
