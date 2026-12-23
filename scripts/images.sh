@@ -2,7 +2,8 @@
 # CI only: keeps built images in the private package $IMAGE, so that a run builds
 # only what changed. A tag names the source commit and the build files, so a reused
 # image is exactly what a build would produce.
-#   images.sh prepare   get the three images: pull them, or build the ones not published
+#   images.sh start     get the three images (pull, or build the ones not published)
+#                       and start each service as soon as it can run
 #   images.sh publish   build and push the images that are not published yet
 #   images.sh clean     delete images that are neither current nor recent
 set -euo pipefail
@@ -16,21 +17,47 @@ VERSIONS=orgs/$OWNER/packages/container/$PACKAGE
 KEEP_DAYS=3 # longer than any run that may still pull an old image
 services=(backend ai frontend)
 
+# A hash of the files that define how a service is built.
+recipe() {
+  find compose.yaml docker -name compose.yaml -o -name "$1.*" | sort | xargs cat | git hash-object --stdin | cut -c1-8
+}
+
 tag() {
-  local dir commit recipe
+  local dir commit
   case $1 in
     backend) dir=${BACKEND_DIR:-../Isajjim-Backend} ;;
     ai) dir=${AI_DIR:-../boxer-Isajjim} ;;
     frontend) dir=${FRONTEND_DIR:-../Isajjim-Frontend} ;;
   esac
   commit=$(git -C "$dir" rev-parse HEAD) || return
-  recipe=$(find compose.yaml docker -name compose.yaml -o -name "$1.*" | sort | xargs cat | git hash-object --stdin)
-  echo "$1-${commit:0:12}-${recipe:0:8}"
+  echo "$1-${commit:0:12}-$(recipe "$1")"
+}
+
+# Metro does not notice changed settings (.env, Babel, dependencies), so the tag of its
+# cache names all of them: every file in the frontend's root except the app and documents.
+metro_tag() {
+  local settings
+  settings=$(git -C "${FRONTEND_DIR:-../Isajjim-Frontend}" ls-tree HEAD |
+    awk '$2 == "blob" && $4 !~ /^(App\.tsx|index\.js)$|\.md$/' | git hash-object --stdin) || return
+  echo "frontend-metro-${settings:0:12}-$(recipe frontend)"
 }
 
 report() {
   echo "$1"
   [ -z "${GITHUB_STEP_SUMMARY:-}" ] || echo "- $1" >> "$GITHUB_STEP_SUMMARY"
+}
+
+build() {
+  local metro
+  if [ "$1" = frontend ]; then
+    metro=$IMAGE:$(metro_tag)
+    if docker manifest inspect "$metro" > /dev/null 2>&1; then
+      METRO_CACHE=$metro COMPOSE_FILE=${COMPOSE_FILE:-compose.yaml}:compose.metro.yaml docker compose build frontend
+      report "frontend: Metro 캐시 사용"
+      return
+    fi
+  fi
+  docker compose build "$1"
 }
 
 prepare_one() {
@@ -41,16 +68,21 @@ prepare_one() {
     report "$1: 게시된 이미지 재사용"
   else
     echo "$ref: $reason"
-    docker compose build "$1"
+    build "$1"
     report "$1: 소스에서 빌드"
   fi
 }
 
-prepare() {
-  local service pids=() pid failed=0
+start() {
+  local i service pids=()
   for service in "${services[@]}"; do prepare_one "$service" & pids+=($!); done
-  for pid in "${pids[@]}"; do wait "$pid" || failed=1; done
-  return "$failed"
+  # Databases and storage need no image of ours, so they start while the images are built.
+  docker compose up -d --quiet-pull mysql redis storage fixtures
+  for i in "${!services[@]}"; do
+    wait "${pids[$i]}"
+    docker compose up -d --no-build "${services[$i]}"
+  done
+  docker logout ghcr.io # the tests need no registry access
 }
 
 # The images hold source code, so nothing is pushed unless the package is private.
@@ -64,23 +96,31 @@ require_private() {
   [ "$visibility" = private ] || { echo "::error::$IMAGE is $visibility, not private. Nothing was published."; exit 1; }
 }
 
+push() { # service, tag, further bake options
+  local service=$1 tag=$2
+  shift 2
+  # --allow: the sources lie next to this repository.
+  docker buildx bake -f compose.yaml -f compose.ci.yaml "$service" --push --provenance=false \
+    --allow=fs.read=.. --set "$service.tags=$IMAGE:$tag" "$@"
+}
+
 publish() {
   local service tag
   require_private
   for service in "${services[@]}"; do
     tag=$(tag "$service")
     if docker manifest inspect "$IMAGE:$tag" > /dev/null 2>&1; then report "$tag: 이미 있음"; continue; fi
-    # --allow: the sources lie next to this repository.
-    docker buildx bake -f compose.yaml -f compose.ci.yaml "$service" --push --provenance=false \
-      --allow=fs.read=.. \
-      --set "$service.tags=$IMAGE:$tag" \
+    # Before the image: once the image exists, this is skipped.
+    [ "$service" != frontend ] || push frontend "$(metro_tag)" --set frontend.target=metro-export
+    push "$service" "$tag" \
       --set "$service.cache-to=type=registry,ref=$IMAGE:$service-cache,mode=max,image-manifest=true"
     report "$tag: 게시"
   done
 }
 
 clean() {
-  local service current=placeholder
+  local service current
+  current=placeholder,$(metro_tag)
   for service in "${services[@]}"; do current="$current,$(tag "$service"),$service-cache"; done
   gh api --paginate "$VERSIONS/versions?per_page=100" |
     jq -r --arg current "$current" --argjson days "$KEEP_DAYS" '.[]
@@ -95,6 +135,6 @@ clean() {
 
 node scripts/setup.mjs > /dev/null # compose reads the env files even to build
 case ${1:-} in
-  prepare | publish | clean) "$1" ;;
-  *) sed -n '2,7p' "$0"; exit 1 ;;
+  start | publish | clean) "$1" ;;
+  *) sed -n '2,8p' "$0"; exit 1 ;;
 esac
