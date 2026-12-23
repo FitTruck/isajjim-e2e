@@ -27,9 +27,13 @@ trap cleanup EXIT
 
 node scripts/setup.mjs
 rm -rf "$logs" && mkdir -p "$logs"
-build=--build
-[ "${SKIP_BUILD:-0}" = 1 ] && build= # CI has prepared the images already
-docker compose up $build -d 2>&1 | tee "$logs/compose-up.log"
+if [ "${REUSE_IMAGES:-0}" = 1 ]; then # CI
+  bash scripts/tools.sh > "$logs/tools.log" 2>&1 & tools=$!
+  bash scripts/images.sh start 2>&1 | tee "$logs/images.log"
+  wait "$tools" || { cat "$logs/tools.log"; exit 1; }
+else
+  docker compose up --build -d 2>&1 | tee "$logs/compose-up.log"
+fi
 
 status=0
 npx playwright test "$@" || status=$?

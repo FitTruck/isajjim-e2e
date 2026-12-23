@@ -63,6 +63,11 @@ jobs:
           ref: ${{ inputs.frontend_ref }}
           path: Isajjim-Frontend
           persist-credentials: false
+          # 앱이 쓰지 않는 3D 원본(602MB)은 받지 않는다. 앱이 쓰기 시작하면 빌드가 실패해 알 수 있다.
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/src/binPacking/assets/
 
       - name: 테스트한 커밋 기록
         run: |
@@ -80,36 +85,19 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: isajjim-e2e/package-lock.json
-      # 러너에는 Chromium이 쓰는 라이브러리가 이미 있다. --with-deps는 글꼴까지 apt로 받느라
-      # 몇 분씩 걸릴 때가 있어, 브라우저가 뜨지 않을 때만 설치한다.
-      - name: 테스트 도구 설치
-        working-directory: isajjim-e2e
-        run: |
-          npm ci --no-audit --no-fund
-          npx playwright install chromium
-          node -e 'require("@playwright/test").chromium.launch().then((browser) => browser.close())' ||
-            npx playwright install-deps chromium
-          # 러너에는 한글 글꼴이 없다. 실패 화면의 한글이 깨지지 않게 앱의 글꼴을 쓴다.
-          mkdir -p ~/.local/share/fonts
-          cp ../Isajjim-Frontend/assets/fonts/*.otf ~/.local/share/fonts/ || echo "앱 글꼴 없음: 실패 화면의 한글이 깨질 수 있다"
-
-      # 게시된 이미지는 받아 쓰고, 없거나 받을 권한이 없는 것만 빌드한다(scripts/images.sh).
-      - name: 이미지 준비
-        working-directory: isajjim-e2e
-        shell: bash
+      # 게시된 이미지를 받을 때만 쓴다. 실패하면 모두 소스에서 빌드한다.
+      - name: 이미지 저장소 로그인
         env:
-          COMPOSE_FILE: compose.yaml:compose.ci.yaml
           TOKEN: ${{ github.token }}
-        run: |
-          mkdir -p logs
-          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin || echo "로그인 실패: 모두 빌드한다"
-          env -u TOKEN bash scripts/images.sh prepare 2>&1 | tee logs/images.log
-          docker logout ghcr.io
+        run: echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin || echo "로그인 실패"
 
+      # 도구 설치, 이미지 받기·빌드, 서버 시작을 한꺼번에 한다(scripts/images.sh, scripts/tools.sh).
       - name: 스택 기동과 E2E 실행
         working-directory: isajjim-e2e
         env:
-          SKIP_BUILD: 1
+          COMPOSE_FILE: compose.yaml:compose.ci.yaml
+          REUSE_IMAGES: 1
+          KEEP: 1 # 러너는 통째로 버려지므로 서버를 내리지 않는다
         run: bash scripts/run.sh --repeat-each=${{ inputs.repeat || 1 }}
 
       - name: 실패 원인 요약
