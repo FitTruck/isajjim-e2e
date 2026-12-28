@@ -23,6 +23,8 @@ const found = (response: unknown, secrets: string[]) =>
 
 test('a move goes from the partner application to completion at the agreed price', async ({ request }) => {
   const [admin, customer, district] = [await createAdmin(request), await signUp(request), newDistrict()];
+  const customerName = `고객 ${uniqueWord()}`;
+  await call(request, customer, 'PATCH', '/users/name', { name: customerName });
   const chosen = await applyAsPartner(request, district);
   expect(await approvalStatus(request, chosen)).toBe('PENDING');
   await approve(request, admin, chosen);
@@ -62,14 +64,20 @@ test('a move goes from the partner application to completion at the agreed price
   await expectNotification(customer, 'CUSTOMER', 'COMPLETION_REQUESTED');
   await call(request, customer, 'POST', complete);
   await expectNotification(chosen.session, 'PARTNER', 'MOVING_COMPLETED');
+  const retry = await api(request, chosen.session, 'POST', requestCompletion);
+  expect([retry.status, retry.body.code]).toEqual([409, 'QUOTE-008']);
 
   const completed = await customerView(request, customer, quoteRequestId);
   expect(completed.status).toBe('COMPLETED');
   expect(completed.quotes).toEqual([expect.objectContaining({
     partnerId: chosen.session.userId, status: 'COMPLETED', price: 450_000,
   })]);
-  expect((await partnerView(request, chosen, quoteRequestId)).request)
-    .toMatchObject({ status: 'COMPLETED', price: 450_000 });
+  expect(found(completed, [chosen.contactPhone, other.contactPhone])).toEqual([]);
+  const partnerRecord = await partnerView(request, chosen, quoteRequestId);
+  expect(partnerRecord.request).toMatchObject({ status: 'COMPLETED', price: 450_000 });
+  const privateAddresses = Object.values(addresses(district))
+    .flatMap(({ address, detailAddress }) => [address.split(' ').at(-1)!, detailAddress]);
+  expect(found(partnerRecord, [customerName, ...privateAddresses])).toEqual([]);
 });
 
 test('partner features are closed to everyone but the approved partners who received the request', async ({ request }) => {
