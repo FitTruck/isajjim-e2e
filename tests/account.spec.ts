@@ -41,21 +41,27 @@ test('partner application is stored with its registration document', async ({ pa
   const session = await signUp(request);
   await login(page, session);
   await page.goto(`${FRONTEND}/partner/apply`);
+  await page.getByRole('button', { name: /^소형 이사/ }).click();
 
   const digits = String(Date.now()).slice(-10); // registration numbers must be unique
-  await page.getByPlaceholder('이삿찜 이사').fill('테스트 이사');
-  await page.getByPlaceholder('홍길동').fill('김이사');
-  await page.getByPlaceholder('123-45-67890').fill(digits);
-  await page.getByPlaceholder('서울특별시 강남구 테헤란로 123').fill('서울 테스트로 3');
-  await page.getByPlaceholder('02-1234-5678').fill('02-9876-5432');
+  const field = (name: string) => page.getByRole('textbox', { name, exact: true });
+  await field('업체명').fill('테스트 이사');
+  await field('대표자명').fill('김이사');
+  await field('사업자등록번호').fill(digits);
+  await field('사업장 주소').fill('서울 테스트로 3');
+  await field('연락처').fill('02-9876-5432');
   const chooser = page.waitForEvent('filechooser');
   const uploaded = page.waitForResponse(response => response.request().method() === 'PUT');
-  await page.getByText('사업자등록증 이미지 업로드').click();
+  await button(page, '사업자등록증 사진 올리기').click();
   await (await chooser).setFiles(ROOM_PHOTO);
   expect((await uploaded).status()).toBe(200);
   await expect(page.getByRole('progressbar')).toHaveCount(0); // the form ignores submits while uploading
-  await page.getByText('신청하기', { exact: true }).click();
-  await expect(page.getByText('심사중')).toBeVisible();
+  await button(page, '서울').click();
+  await button(page, '1톤').click();
+  await expect(button(page, '신청하기')).toBeDisabled();
+  await button(page, '평일').click();
+  await button(page, '신청하기').click();
+  await expect(page.getByText('승인되면 알림으로 알려드려요')).toBeVisible();
 
   const response = await request.get(`${BACKEND}/api/v1/partner-applications/me`, { headers: auth(session) });
   const application = (await response.json()).data;
@@ -63,7 +69,10 @@ test('partner application is stored with its registration document', async ({ pa
     companyName: '테스트 이사', representativeName: '김이사',
     businessRegistrationNumber: digits.replace(/^(\d{3})(\d{2})(\d{5})$/, '$1-$2-$3'),
     businessAddress: '서울 테스트로 3', contactPhone: '02-9876-5432', approvalStatus: 'PENDING',
+    movingScales: ['SMALL'],
+    serviceInfo: { regions: ['SEOUL'], oneTonTruckCount: 1 },
   });
+  expect(application.serviceInfo.availableDays.sort()).toEqual(['FRIDAY', 'MONDAY', 'THURSDAY', 'TUESDAY', 'WEDNESDAY']);
   const document = await request.get(application.businessRegistrationImageUrl);
   expect((await document.body()).equals(roomPhoto), 'the stored document is the chosen file').toBe(true);
 });
@@ -90,15 +99,13 @@ test('user changes the name, then withdraws and loses access', async ({ page, re
   expect(renewal.status(), 'the refresh token ends with the account').toBe(401);
 });
 
-test('partner applicant is told what is missing from the form', async ({ page, request }) => {
+test('an incomplete partner application cannot be submitted', async ({ page, request }) => {
   await login(page, await signUp(request));
   await page.goto(`${FRONTEND}/partner/apply`);
 
-  // The click does not return until the dialog is closed, so handle it as it opens.
-  const notice = page.waitForEvent('dialog', { timeout: 10_000 }).then(async dialog => {
-    await dialog.accept();
-    return dialog.message();
-  });
-  await page.getByText('신청하기', { exact: true }).click();
-  expect(await notice).toContain('업체명을 입력해주세요.');
+  await page.getByRole('button', { name: /^가정 이사/ }).click();
+  await expect(page.getByRole('textbox', { name: '업체명' })).toBeVisible();
+  await expect(button(page, '신청하기')).toBeDisabled();
+  await page.getByRole('textbox', { name: '업체명' }).fill('신청 중인 업체');
+  await expect(button(page, '신청하기')).toBeDisabled();
 });
