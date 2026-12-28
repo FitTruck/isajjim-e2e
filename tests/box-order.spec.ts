@@ -28,10 +28,10 @@ async function fillMoveDetails(page: Page) {
   await button(page, '다음').click();
 }
 
-for (const { type, clothes, manual, dan, post, estimated } of [
+for (const { type, clothes, manual, dan, post, estimated, fixTable } of [
   { type: 'DAN_PLASTIC_BOX_5', clothes: true, manual: 0, dan: 1, post: 2 },
   { type: 'BOX_5', clothes: true, manual: 0, dan: 1, post: 2 },
-  { type: 'DAN_PLASTIC_BOX_5', clothes: false, manual: 2, dan: 2, post: 2 },
+  { type: 'DAN_PLASTIC_BOX_5', clothes: false, manual: 2, dan: 2, post: 2, fixTable: true },
   { type: 'BOX_5', clothes: true, manual: 1, dan: 2, post: 3 },
   { type: 'BOX_5', clothes: true, manual: 0, dan: 1, post: 2, estimated: true },
 ]) {
@@ -88,11 +88,21 @@ for (const { type, clothes, manual, dan, post, estimated } of [
     // 첫 도형은 트럭 자체이고, 그 뒤의 도형은 각각 배치된 짐 한 개다.
     const solids = preview.locator('svg g:has(> polygon) ~ g:has(> polygon)');
     const furnitureCount = manual ? 2 : 1;
-    // 식탁을 유지하면 소파와 나란히 180cm, 앞뒤로 290cm가 필요해 170×280cm 바닥을 넘는다.
-    const expectedTruck = manual ? 'TRUCK_2_5_TON' : 'TRUCK_1_TON';
-    const truckLabel = manual ? '2.5톤 트럭 1대' : '1톤 트럭 1대';
+    const expectedTruck = fixTable ? 'TRUCK_2_5_TON' : 'TRUCK_1_TON';
+    const truckLabel = fixTable ? '2.5톤 트럭 1대' : '1톤 트럭 1대';
     await expect(original).toBeVisible();
-    await expect(page.getByText(truckLabel + '가')).toBeVisible();
+    await expect(page.getByText('1톤 트럭 1대가')).toBeVisible();
+    if (manual) {
+      await expect(page.getByText(/식탁 1개 · 상판의 .* 모서리로 세우기 \(자동\)/)).toBeVisible();
+      await button(page, '운반 방법 변경').click();
+      const auto = page.getByRole('radio', { name: '식탁 적재 방향 자동 선택' });
+      await expect(auto).toBeChecked();
+      await page.getByRole('radio', { name: '식탁 기본 방향으로 고정' }).click();
+      await expect(page.getByText('2.5톤 트럭 1대가')).toBeVisible();
+      if (!fixTable) await auto.click();
+      await button(page, '운반 방법 변경').click();
+      await expect(page.getByText(truckLabel + '가')).toBeVisible();
+    }
     if (estimated) await expect(page.getByText(/옷은 약 0.94박스.*무게/)).toBeVisible();
     await expect(solids).toHaveCount(dan + furnitureCount);
     if (!manual) await expect(belongings).toBeVisible();
@@ -198,7 +208,7 @@ test('커튼 접기와 책상 분해는 적재 치수만 바꾸고 실제 수량
   await expect(solids).toHaveCount(4);
   await button(page, '운반 방법 변경').click();
   await expect(radio('커튼 접어서 싣기')).toBeChecked();
-  await expect(radio('책상 그대로 싣기')).toBeChecked();
+  await expect(radio('책상 적재 방향 자동 선택')).toBeChecked();
   await radio('커튼 그대로 싣기').click();
   await expect(page.getByText(/5톤 트럭 1대가/)).toBeVisible();
   await expect(page.getByText(/커튼의 높이 214.8cm/)).toBeVisible();
@@ -226,7 +236,7 @@ test('커튼 접기와 책상 분해는 적재 치수만 바꾸고 실제 수량
   await button(page, '이삿짐 정보 수정').click();
   await button(page, '운반 방법 변경').click();
   await expect(desk).toBeChecked();
-  await radio('책상 그대로 싣기').click();
+  await radio('책상 기본 방향으로 고정').click();
   await expect(solids).toHaveCount(5);
   await desk.click();
   await expect(solids).toHaveCount(13);

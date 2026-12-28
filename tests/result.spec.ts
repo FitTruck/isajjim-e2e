@@ -49,7 +49,6 @@ test('user flips through every truck in the loading preview', async ({ page, req
   await button(page, '다음').click();
   await expect(page).toHaveURL(`${FRONTEND}/result`, { timeout: 90_000 });
 
-  // The fake analysis finds one sofa and one dining table. Twelve sofas need three trucks.
   for (let sofas = 2; sofas <= 12; sofas++) {
     const changed = page.waitForResponse(response =>
       response.request().method() === 'PATCH' && response.url().endsWith('/furniture'));
@@ -61,6 +60,13 @@ test('user flips through every truck in the loading preview', async ({ page, req
 
   const previous = button(page, '이전 트럭 보기');
   const next = button(page, '다음 트럭 보기');
+  await expect(page.getByText('5톤 트럭 1대가')).toBeVisible();
+  await expect(page.getByText('소파 12개 · 한쪽 끝으로 세우기 (자동)')).toBeVisible();
+  await expect(next).toBeHidden();
+  await button(page, '운반 방법 변경').click();
+  await page.getByRole('radio', { name: '소파 기본 방향으로 고정' }).click();
+  await page.getByRole('radio', { name: '식탁 기본 방향으로 고정' }).click();
+  await button(page, '운반 방법 변경').click();
   await expect(page.getByText('1번 트럭 · 전체 3대')).toBeVisible();
   await expect(previous).toBeHidden();
 
