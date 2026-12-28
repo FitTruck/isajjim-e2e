@@ -27,9 +27,11 @@ export async function pickRoomPhoto(page: Page, count = 1) {
   await (await chooser).setFiles(Array(count).fill(ROOM_PHOTO));
 }
 
-export async function uploadPhotos(request: APIRequestContext, session: Session, photos: Buffer[]): Promise<string[]> {
+export async function uploadPhotos(
+  request: APIRequestContext, session: Session, photos: Buffer[], folder = 'ROOM',
+): Promise<string[]> {
   const signed = await request.post(`${BACKEND}/api/v1/presigned-url`, {
-    headers: auth(session), data: { folder: 'ROOM', fileNames: photos.map((_, i) => `room-${i}.jpg`) },
+    headers: auth(session), data: { folder, fileNames: photos.map((_, i) => `room-${i}.jpg`) },
   });
   expect(signed.status(), await signed.text()).toBe(200);
   const { urls } = (await signed.json()).data;
