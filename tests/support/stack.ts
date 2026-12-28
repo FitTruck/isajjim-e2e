@@ -12,6 +12,7 @@ const dir = join(__dirname, '..', '..', '.e2e');
 
 export interface Stack {
   authToken: string;
+  dbPassword: string;
   kakaoClientId: string;
   kakaoIssuer: string;
   kid: string;
@@ -20,6 +21,7 @@ export interface Stack {
 export const stack: Stack = JSON.parse(readFileSync(join(dir, 'stack.json'), 'utf8'));
 
 export interface Session {
+  subject: string;
   userId: number;
   accessToken: string;
   refreshToken: string;
@@ -40,9 +42,10 @@ function kakaoIdToken(subject: string): string {
 
 /** Signs up a fresh user through the public app-login endpoint, as the mobile app does. */
 export async function signUp(request: APIRequestContext): Promise<Session> {
+  const subject = `e2e-${randomUUID()}`;
   const response = await request.post(`${BACKEND}/api/v1/auth/oauth/register?provider=KAKAO`, {
-    data: { idToken: kakaoIdToken(`e2e-${randomUUID()}`), termsAgreed: true },
+    data: { idToken: kakaoIdToken(subject), termsAgreed: true },
   });
   if (!response.ok()) throw new Error(`sign-up failed: ${response.status()} ${await response.text()}`);
-  return (await response.json()).data as Session;
+  return { ...(await response.json()).data, subject };
 }

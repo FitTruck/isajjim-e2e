@@ -10,6 +10,11 @@ Isajjim-Frontend, Isajjim-Backend, Isajjim-AI를 함께 띄워 핵심 흐름을 
 | `api.spec.ts` 콜백 인증 | 토큰이 없거나 틀린 콜백은 401 |
 | `api.spec.ts`·`web.spec.ts` 분석 실패 | 읽을 수 있는 사진이 없으면 실패를 화면에 표시하고 다시 제출하면 복구, 한 장이라도 못 읽으면 견적 전체를 실패로 처리 |
 | `api.spec.ts` 접근 권한 | 다른 사용자(403)와 비로그인(401)은 견적 조회·수정 불가 |
+| `partner.spec.ts` 업체 신청과 이사 완료 | 사업자등록증 업로드 → 신청·승인 → 두 업체의 견적 비교 → 선택한 업체의 일정에만 예약 표시 → 이사일 전 완료 거부 → 업체의 완료 요청과 고객 확인, 양쪽 알림 목록에 기록 확인 |
+| `partner.spec.ts` 접근 권한과 개인정보 | 미승인 업체·고객·비로그인 사용자의 업체 기능 제한, 배정되지 않은 업체와 다른 고객의 요청 접근 차단, 예약 상대에게만 상세 주소·이름·연락처 공개 |
+| `partner.spec.ts` 실시간 채팅 | 견적 전 업체의 대화 시작 거부, 견적 후 양방향 STOMP 전송과 저장 내역에서 예약 전후 전화번호 가림 확인 |
+| `partner.spec.ts` 금액과 일정 | 바뀌기 전 가격으로 예약 거부, 금액 변경 거절·동의, 같은 날 트럭 중복 예약 방지와 취소 후 재예약 |
+| `partner.spec.ts` 견적 목록 | 견적 전송·회수·거절·재전송 후 업체의 상태별 목록과 고객이 볼 수 있는 견적 비교 |
 | `result.spec.ts` 짐이 없는 사진 | 여러 장 중 짐을 찾지 못한 사진이 몇 번째인지 결과 화면에 표시하고, 나머지 사진의 짐으로 계속 진행 |
 | `result.spec.ts` 여러 사진에 찍힌 짐 | 같은 짐이 두 사진에 모두 표시되고, 짐이 없다는 안내 없이 전체 목록에는 하나만 나옴 |
 | `result.spec.ts` 트럭 넘겨 보기 | 트럭이 3대일 때 예상 적재 모습에서 이전·다음 버튼으로 모든 트럭을 넘겨 봄 |
@@ -25,16 +30,19 @@ Isajjim-Frontend, Isajjim-Backend, Isajjim-AI를 함께 띄워 핵심 흐름을 
 
 ## 실행
 
-Docker, Node 20 이상이 필요하다. 세 저장소가 이 저장소와 같은 폴더에 있어야 한다(`BACKEND_DIR`, `AI_DIR`, `FRONTEND_DIR`로 바꿀 수 있다).
+Docker와 Node 22 이상이 필요하다. 업체 채팅 테스트는 Node의 내장 WebSocket을 사용한다. 세 저장소가 이 저장소와 같은 폴더에 있어야 한다(`BACKEND_DIR`, `AI_DIR`, `FRONTEND_DIR`로 바꿀 수 있다).
 
 ```bash
 npm ci
 npx playwright install chromium
 npm run e2e                 # 빌드 → 기동 → 테스트 → 정리
+npm run e2e -- tests/partner.spec.ts   # 업체 API만 실행
 KEEP=1 npm run e2e          # 실패 원인을 보려면 스택을 남긴다
 ```
 
 서비스 로그는 성공·실패와 관계없이 `logs/*.log`에 남는다(`compose-up.log`는 이미지 빌드·기동 기록). 실패한 테스트의 화면·추적 기록은 `npx playwright show-report`로 본다.
+
+업체 테스트는 고객과 업체가 공유하는 백엔드 API를 사용한다. 관리자 권한 부여와 이사일 앞당기기만 테스트 스택의 MySQL에서 처리한다. 스택을 따로 띄울 때는 같은 셸에서 `COMPOSE_PROJECT_NAME`을 지정해 `docker compose`와 `npm test -- tests/partner.spec.ts`가 같은 DB를 사용하도록 한다. 프로젝트 이름이 달라도 호스트 포트는 공유하므로 동시에 실행하면 충돌할 수 있다.
 
 ## 오프라인 포장 검증 도구
 
