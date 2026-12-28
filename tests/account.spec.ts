@@ -10,15 +10,25 @@ test('a rejected access token is renewed without signing in again', async ({ pag
   const rejected = session.accessToken.replace(/[^.]+$/, 'invalid');
   await page.evaluate(token => localStorage.setItem('accessToken', token), rejected);
 
-  const renewal = page.waitForResponse(response => response.url().endsWith('/api/v1/users/reissue'));
-  const estimates = page.waitForResponse(response =>
-    response.url() === `${BACKEND}/api/v1/estimates` && response.request().method() === 'GET' && response.ok());
+  const renewal = page.waitForResponse(response =>
+    response.url() === `${BACKEND}/api/v1/users/reissue` && response.request().method() === 'POST');
+  // The home screen's estimates request may still be in flight.
+  let sawUnauthorized = false;
+  const retry = page.waitForResponse(response => {
+    if (response.url() !== `${BACKEND}/api/v1/estimates` || response.request().method() !== 'GET') return false;
+    const authorization = response.request().headers().authorization;
+    if (response.status() === 401 && authorization === `Bearer ${rejected}`) sawUnauthorized = true;
+    return sawUnauthorized && response.status() === 200 && authorization !== `Bearer ${session.accessToken}`;
+  });
   await page.goto(`${FRONTEND}/my-estimate`);
 
-  expect((await renewal).status()).toBe(200);
-  await estimates; // the rejected request is sent again with the new token
-  const renewed = await page.evaluate(() => localStorage.getItem('accessToken'));
-  expect(renewed).not.toBe(rejected);
+  const response = await renewal;
+  expect(response.status()).toBe(200);
+  const { accessToken } = (await response.json()).data;
+  const retriedWith = (await retry).request().headers().authorization;
+  expect(retriedWith === `Bearer ${accessToken}`, 'the retry uses the renewed token').toBe(true);
+  const stored = await page.evaluate(() => localStorage.getItem('accessToken'));
+  expect(Boolean(stored) && stored === accessToken && stored !== rejected, 'the renewed access token is stored').toBe(true);
   await expect(page).toHaveURL(`${FRONTEND}/my-estimate`);
 });
 
