@@ -1,9 +1,9 @@
 name: E2E
 
-# 세 저장소(백엔드·AI·프론트)를 함께 띄워 E2E를 실행한다.
-# - 각 저장소의 PR: 그 저장소의 e2e.yml이 이 워크플로를 호출한다(PR 코드 + 나머지 두 저장소의 기본 브랜치).
+# 네 저장소(백엔드·AI·고객 앱·파트너 앱)를 함께 띄워 E2E를 실행한다.
+# - 각 저장소의 PR: 그 저장소의 e2e.yml이 이 워크플로를 호출한다(PR 코드 + 나머지 세 저장소의 기본 브랜치).
 # - 이 저장소의 PR: pr.yml이 같은 방식으로 호출하고 테스트를 3번씩 반복한다.
-# - 매일 03:00(KST): 세 저장소의 기본 브랜치 조합.
+# - 매일 03:00(KST): 네 저장소의 기본 브랜치 조합.
 # - 수동 실행: 저장소별 브랜치·커밋을 지정한다.
 # 결과는 PR에 표시만 하고 머지를 막지 않는다(필수 검사 아님).
 
@@ -16,6 +16,7 @@ on:
       ai_ref: { type: string, default: "" }
       frontend_repo: { type: string, default: FitTruck/Isajjim-Frontend }
       frontend_ref: { type: string, default: "" }
+      partner_ref: { type: string, default: "" }
       e2e_ref: { type: string, default: main }
       repeat: { type: number, default: 1 }
   workflow_dispatch:
@@ -23,6 +24,7 @@ on:
       backend_ref: { description: "백엔드 브랜치·커밋 (비우면 기본 브랜치)", type: string, default: "" }
       ai_ref: { description: "AI 브랜치·커밋 (비우면 기본 브랜치)", type: string, default: "" }
       frontend_ref: { description: "프론트엔드 브랜치·커밋 (비우면 기본 브랜치)", type: string, default: "" }
+      partner_ref: { description: "파트너 앱 브랜치·커밋 (비우면 기본 브랜치)", type: string, default: "" }
   schedule:
     - cron: "0 18 * * *"
 
@@ -37,6 +39,7 @@ jobs:
       BACKEND_REPO: ${{ inputs.backend_repo || 'FitTruck/Isajjim-Backend' }}
       AI_REPO: ${{ inputs.ai_repo || 'FitTruck/Isajjim-AI' }}
       FRONTEND_REPO: ${{ inputs.frontend_repo || 'FitTruck/Isajjim-Frontend' }}
+      PARTNER_REPO: ${{ github.repository == 'FitTruck/Isajjim-Partner' && github.event.pull_request.head.repo.full_name || 'FitTruck/Isajjim-Partner' }}
     steps:
       # 호출한 저장소가 아니라 이 저장소의 테스트 코드를 받는다.
       - uses: actions/checkout@v7
@@ -59,6 +62,12 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v7
         with:
+          repository: ${{ env.PARTNER_REPO }}
+          ref: ${{ inputs.partner_ref || (github.repository == 'FitTruck/Isajjim-Partner' && (github.event.pull_request.head.sha || github.sha)) || '' }}
+          path: Isajjim-Partner
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
           repository: ${{ env.FRONTEND_REPO }}
           ref: ${{ inputs.frontend_ref }}
           path: Isajjim-Frontend
@@ -75,7 +84,7 @@ jobs:
             echo "### E2E 대상"
             echo "| 저장소 | 커밋 |"
             echo "|---|---|"
-            for dir in isajjim-e2e Isajjim-Backend Isajjim-AI Isajjim-Frontend; do
+            for dir in isajjim-e2e Isajjim-Backend Isajjim-AI Isajjim-Frontend Isajjim-Partner; do
               echo "| $dir | \`$(git -C "$dir" log -1 --format='%h %s')\` |"
             done
           } >> "$GITHUB_STEP_SUMMARY"

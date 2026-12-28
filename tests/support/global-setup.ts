@@ -1,4 +1,4 @@
-import { AI, BACKEND, FRONTEND } from './stack';
+import { AI, BACKEND, FRONTEND, PARTNER } from './stack';
 
 // Waits until every service can do real work, not merely accept connections.
 // The AI server reports "healthy" even when its pipeline failed to load, so its
@@ -7,6 +7,7 @@ const checks: Array<[string, () => Promise<boolean>]> = [
   ['backend', async () => (await fetch(`${BACKEND}/api/health`)).ok],
   ['ai pipeline', async () => ((await (await fetch(`${AI}/gpu-status`)).json()).pipelines_initialized ?? 0) > 0],
   ['frontend', async () => (await fetch(FRONTEND)).ok],
+  ['partner', async () => (await fetch(PARTNER)).ok],
   ['fake Kakao JWKS', async () => (await fetch('http://localhost:8090/jwks.json')).ok],
 ];
 
