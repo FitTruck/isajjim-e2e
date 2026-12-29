@@ -1,7 +1,7 @@
 name: PR E2E
 
 # 이 저장소의 PR: 바뀐 테스트가 실제 스택에서 통과하는지 머지 전에 확인한다.
-# 다른 세 저장소의 기본 브랜치와 함께 돌린다. 단, 이름이 같은 브랜치로 열린 PR이 있으면
+# 다른 네 저장소의 기본 브랜치와 함께 돌린다. 단, 이름이 같은 브랜치로 열린 PR이 있으면
 # 그 PR의 커밋을 쓴다. 화면 수정과 그 테스트처럼 함께 머지할 변경은 브랜치 이름을 맞춘다.
 on:
   pull_request:
@@ -26,6 +26,7 @@ jobs:
       backend: ${{ steps.pair.outputs.backend }}
       ai: ${{ steps.pair.outputs.ai }}
       frontend: ${{ steps.pair.outputs.frontend }}
+      partner: ${{ steps.pair.outputs.partner }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -52,4 +53,5 @@ jobs:
       backend_ref: ${{ needs.prepare.outputs.backend }}
       ai_ref: ${{ needs.prepare.outputs.ai }}
       frontend_ref: ${{ needs.prepare.outputs.frontend }}
+      partner_ref: ${{ needs.prepare.outputs.partner }}
       repeat: 3 # 가끔 실패하는 테스트를 머지 전에 찾는다

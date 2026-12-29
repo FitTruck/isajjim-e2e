@@ -2,7 +2,7 @@
 # CI only: keeps built images in the private package $IMAGE, so that a run builds
 # only what changed. A tag names the source commit and the build files, so a reused
 # image is exactly what a build would produce.
-#   images.sh start     get the three images (pull, or build the ones not published)
+#   images.sh start     get the images (pull, or build the ones not published)
 #                       and start each service as soon as it can run
 #   images.sh publish   build and push the images that are not published yet
 #   images.sh clean     delete images that are neither current nor recent
@@ -15,11 +15,13 @@ PACKAGE=isajjim-e2e
 IMAGE=ghcr.io/fittruck/$PACKAGE
 VERSIONS=orgs/$OWNER/packages/container/$PACKAGE
 KEEP_DAYS=3 # longer than any run that may still pull an old image
-services=(backend ai frontend)
+services=(backend ai frontend partner)
 
 # A hash of the files that define how a service is built.
 recipe() {
-  find compose.yaml docker -name compose.yaml -o -name "$1.*" | sort | xargs cat | git hash-object --stdin | cut -c1-8
+  local name=$1
+  if [ "$name" = partner ]; then name=frontend; fi # both use frontend.Dockerfile and its ignore file
+  find compose.yaml docker -name compose.yaml -o -name "$name.*" | sort | xargs cat | git hash-object --stdin | cut -c1-8
 }
 
 tag() {
@@ -28,6 +30,7 @@ tag() {
     backend) dir=${BACKEND_DIR:-../Isajjim-Backend} ;;
     ai) dir=${AI_DIR:-../Isajjim-AI} ;;
     frontend) dir=${FRONTEND_DIR:-../Isajjim-Frontend} ;;
+    partner) dir=${PARTNER_DIR:-../Isajjim-Partner} ;;
   esac
   commit=$(git -C "$dir" rev-parse HEAD) || return
   echo "$1-${commit:0:12}-$(recipe "$1")"

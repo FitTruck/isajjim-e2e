@@ -11,7 +11,7 @@ logs=logs
 collect_logs() {
   mkdir -p "$logs"
   docker compose ps -a > "$logs/compose-ps.txt" 2>&1 || true
-  for service in backend ai frontend storage storage-init mysql redis fixtures; do
+  for service in backend ai frontend partner storage storage-init mysql redis fixtures; do
     docker compose logs --no-color --timestamps "$service" > "$logs/$service.log" 2>&1 || true
   done
 }

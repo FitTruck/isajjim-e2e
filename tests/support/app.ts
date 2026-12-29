@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, type APIRequestContext, type Page } from '@playwright/test';
-import { BACKEND, FRONTEND, ROOM_PHOTO, type Session } from './stack';
+import { BACKEND, FRONTEND, PARTNER, ROOM_PHOTO, type Session } from './stack';
 
 /** The app is designed for phones; tests that walk through its forms use this size. */
 export const PHONE = { width: 390, height: 844 };
@@ -14,9 +14,17 @@ export const auth = (session: Session) => ({ Authorization: `Bearer ${session.ac
 export const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 
 /** Opens the address the backend redirects to after a social login on the web. */
-export async function login(page: Page, session: Session) {
+async function openCallback(page: Page, session: Session, origin: string) {
   const tokens = new URLSearchParams({ accessToken: session.accessToken, refreshToken: session.refreshToken });
-  await page.goto(`${FRONTEND}/oauth2/callback#${tokens}`);
+  await page.goto(`${origin}/oauth2/callback#${tokens}`);
+}
+
+export function loginPartner(page: Page, session: Session) {
+  return openCallback(page, session, PARTNER);
+}
+
+export async function login(page: Page, session: Session) {
+  await openCallback(page, session, FRONTEND);
   await expect(page).toHaveURL(`${FRONTEND}/`);
 }
 

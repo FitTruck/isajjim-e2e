@@ -1,6 +1,6 @@
 # Isajjim cross-service E2E stack.
 #
-# backend, ai, storage, fixtures and frontend share one network namespace
+# backend, ai, storage, fixtures and both web apps share one network namespace
 # (the `pod` container), so every service reaches the others at localhost.
 # This mirrors how a browser sees the system and satisfies the backend's
 # rule that credentials go only to HTTPS or loopback addresses.
@@ -12,6 +12,11 @@ name: isajjim-e2e
 x-pod: &pod
   network_mode: service:pod
 
+x-web-build: &web-build
+  dockerfile: ${E2E_DIR:-../isajjim-e2e}/docker/frontend.Dockerfile
+  args:
+    BACKEND_DOMAIN: http://localhost:8080
+
 services:
   pod:
     image: registry.k8s.io/pause:3.10
@@ -20,6 +25,7 @@ services:
       - "127.0.0.1:8000:8000" # ai
       - "127.0.0.1:9000:9000" # object storage (S3 compatible)
       - "127.0.0.1:8081:8081" # frontend (web build)
+      - "127.0.0.1:8082:8082" # partner (web build)
       - "127.0.0.1:8090:80"   # fixtures: fake Kakao JWKS and Gemini API
 
   mysql:
@@ -52,7 +58,7 @@ services:
       - -s3.port.iceberg=0
       - -s3.port.lance=0
       - -s3.config=/e2e/s3.json
-      - -s3.allowedOrigins=http://localhost:8081
+      - -s3.allowedOrigins=http://localhost:8081,http://localhost:8082
     volumes:
       - ./.e2e/s3.json:/e2e/s3.json:ro
 
@@ -87,6 +93,9 @@ services:
       context: ${BACKEND_DIR:-../Isajjim-Backend}
       dockerfile: ${E2E_DIR:-../isajjim-e2e}/docker/backend.Dockerfile
     env_file: .e2e/backend.env
+    environment:
+      # Spring replaces the entire list. Keep the backend defaults and add the partner web origin.
+      OAUTH2_ALLOWEDREDIRECTURIS: http://localhost:8081,https://localhost:8081,http://localhost:8080,https://isajjim.kro.kr,isajjim://oauth2/callback,isajjim-partner://oauth2/callback,http://localhost:8082
     volumes:
       - ./.e2e/firebaseKey.json:/e2e/firebaseKey.json:ro
     depends_on:
@@ -106,7 +115,13 @@ services:
   frontend:
     <<: *pod
     build:
+      <<: *web-build
       context: ${FRONTEND_DIR:-../Isajjim-Frontend}
-      dockerfile: ${E2E_DIR:-../isajjim-e2e}/docker/frontend.Dockerfile
-      args:
-        BACKEND_DOMAIN: http://localhost:8080
+
+  partner:
+    <<: *pod
+    build:
+      <<: *web-build
+      context: ${PARTNER_DIR:-../Isajjim-Partner}
+    environment:
+      WEB_PORT: "8082"

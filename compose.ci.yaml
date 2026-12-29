@@ -11,3 +11,6 @@ services:
   frontend:
     build:
       cache_from: ["type=registry,ref=ghcr.io/fittruck/isajjim-e2e:frontend-cache"]
+  partner:
+    build:
+      cache_from: ["type=registry,ref=ghcr.io/fittruck/isajjim-e2e:partner-cache"]

@@ -6,6 +6,7 @@ import type { APIRequestContext } from '@playwright/test';
 export const BACKEND = 'http://localhost:8080';
 export const AI = 'http://localhost:8000';
 export const FRONTEND = 'http://localhost:8081';
+export const PARTNER = 'http://localhost:8082';
 export const ROOM_PHOTO = join(__dirname, '..', '..', 'fixtures', 'room.jpg');
 
 const dir = join(__dirname, '..', '..', '.e2e');
