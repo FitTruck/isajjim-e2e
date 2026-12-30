@@ -81,9 +81,10 @@ for (const { type, clothes, manual, dan, post, estimated, fixTable } of [
       }
     });
     const original = page.getByText(`단프라 5호 박스 ${dan}개`, { exact: true }).filter({ visible: true });
-    // 결과 화면의 이삿짐 목록은 소파 한 개와 옷 두 묶음을, 확인 화면의 적재 목록은 소파와 박스를 센다.
+    // 결과 화면의 이삿짐 목록은 소파 한 개와 옷 두 묶음을 센다.
     const belongings = page.getByText('2종 · 3개', { exact: true }).filter({ visible: true });
-    const loaded = page.getByText(`2종 · ${quantity + 1}개`, { exact: true }).filter({ visible: true });
+    // 확인 화면은 필요한 트럭과 박스만 짧게 보여 준다.
+    const confirmed = (text: string) => page.getByText(text, { exact: true }).filter({ visible: true });
     const preview = button(page, '내 이삿짐 3D 적재 시뮬레이션 열기').filter({ visible: true });
     // 첫 도형은 트럭 자체이고, 그 뒤의 도형은 각각 배치된 짐 한 개다.
     const solids = preview.locator('svg g:has(> polygon) ~ g:has(> polygon)');
@@ -121,7 +122,8 @@ for (const { type, clothes, manual, dan, post, estimated, fixTable } of [
     await button(page, '저장하고 계속').click();
     await fillMoveDetails(page);
     await expect(page.getByRole('heading', { name: '이사 정보 확인' })).toBeVisible();
-    await expect(original).toBeVisible();
+    await expect(confirmed(`단프라 5호 ${dan}개`)).toBeVisible();
+    await expect(confirmed(truckLabel)).toBeVisible();
     await button(page, '이삿짐 정보 수정').click();
     await expect(page.getByRole('heading', { name: '분석 결과' })).toBeVisible();
     await expect(original).toBeVisible();
@@ -134,9 +136,8 @@ for (const { type, clothes, manual, dan, post, estimated, fixTable } of [
     if (estimated) await expect(page.getByText(/옷은 약 1.05박스.*무게/).filter({ visible: true })).toBeVisible();
     await button(page, '저장하고 계속').click();
     await expect(page.getByRole('heading', { name: '이사 정보 확인' })).toBeVisible();
-    await expect(summary).toBeVisible();
-    if (!manual) await expect(loaded).toBeVisible();
-    await expect(page.getByText(truckLabel, { exact: true }).filter({ visible: true })).toBeVisible();
+    await expect(confirmed(`${name} ${quantity}개`)).toBeVisible();
+    await expect(confirmed(truckLabel)).toBeVisible();
     await expect(solids).toHaveCount(quantity + furnitureCount);
     expect(calls).toEqual([]);
 
@@ -203,6 +204,12 @@ test('커튼 접기와 책상 분해는 적재 치수만 바꾸고 실제 수량
   const desk = radio('책상 이케아 락캅텐/아딜스 120×60 분해');
   const folded = page.getByText('커튼 1개 · 접어서 약 80 × 53.7 × 48cm').filter({ visible: true });
   const parts = page.getByText(/책상 2개 · .*상판 2개 · 다리 8개/).filter({ visible: true });
+  const expectConfirmed = async () => {
+    for (const text of ['1톤 트럭 1대', '우체국 5호 2개']) {
+      await expect(page.getByText(text, { exact: true }).filter({ visible: true })).toBeVisible();
+    }
+    await expect(solids).toHaveCount(13);
+  };
   await expect(folded).toBeVisible();
   await expect(page.getByText(/1톤 트럭 1대가/)).toBeVisible();
   await expect(solids).toHaveCount(4);
@@ -228,21 +235,22 @@ test('커튼 접기와 책상 분해는 적재 치수만 바꾸고 실제 수량
   await button(page, '저장하고 계속').click();
   await fillMoveDetails(page);
   await expect(page.getByRole('heading', { name: '이사 정보 확인' })).toBeVisible();
+  await expectConfirmed();
+
+  // 접기와 분해 내용은 확인 화면에 나오지 않으므로, 돌아간 결과 화면에서 그대로인지 본다.
+  await button(page, '이삿짐 정보 수정').click();
   await expect(folded).toBeVisible();
   await expect(parts).toBeVisible();
-  await expect(page.getByText('3종 · 5개').filter({ visible: true })).toBeVisible();
-  await expect(solids).toHaveCount(13);
-
-  await button(page, '이삿짐 정보 수정').click();
   await button(page, '운반 방법 변경').click();
   await expect(desk).toBeChecked();
   await radio('책상 기본 방향으로 고정').click();
   await expect(solids).toHaveCount(5);
   await desk.click();
   await expect(solids).toHaveCount(13);
+  await expect(parts).toBeVisible();
   await button(page, '저장하고 계속').click();
   await expect(page.getByRole('heading', { name: '이사 정보 확인' })).toBeVisible();
-  await expect(parts).toBeVisible();
+  await expectConfirmed();
   expect(calls).toEqual([]);
 
   const submitted = page.waitForResponse(r => r.url().endsWith('/items') && r.request().method() === 'PATCH');
