@@ -247,6 +247,7 @@ test('커튼 접기와 책상 분해는 적재 치수만 바꾸고 실제 수량
   await expect(solids).toHaveCount(5);
   await desk.click();
   await expect(solids).toHaveCount(13);
+  await button(page, '운반 방법 변경').click();
   await expect(parts).toBeVisible();
   await button(page, '저장하고 계속').click();
   await expect(page.getByRole('heading', { name: '이사 정보 확인' })).toBeVisible();
