@@ -82,7 +82,9 @@ for (const { type, clothes, manual, dan, post, estimated, fixTable } of [
     });
     const original = page.getByText(`단프라 5호 박스 ${dan}개`, { exact: true }).filter({ visible: true });
     // 결과 화면의 이삿짐 목록은 소파 한 개와 옷 두 묶음을 센다.
-    const belongings = page.getByText('2종 · 3개', { exact: true }).filter({ visible: true });
+    // 종류별 합계가 전체 합계와 같을 수 있어 제목 줄에서만 찾는다.
+    const belongings = page.getByText('이삿짐 목록', { exact: true }).filter({ visible: true })
+      .locator('..').getByText('2종 · 3개', { exact: true });
     // 확인 화면은 필요한 트럭과 박스만 짧게 보여 준다.
     const confirmed = (text: string) => page.getByText(text, { exact: true }).filter({ visible: true });
     const preview = button(page, '내 이삿짐 3D 적재 시뮬레이션 열기').filter({ visible: true });
