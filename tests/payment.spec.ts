@@ -90,8 +90,9 @@ test('채팅에서 결제를 재시도해도 예약은 한 번만 하고, 감액
   proposedPrice = 1000000;
   await button(page, '결제 내역 확인하기').click();
   await button(page, '금액 변경 요청 확인').click();
-  await expect(page.getByText(/기존 금액 1,150,000원 → 변경 금액 1,000,000원/)).toBeVisible();
-  await button(page, '변경에 동의하기').click();
+  // 앱의 금액 변경 창이 영수증 모양으로 바뀌는 동안에는 예전 문구와 새 문구를 모두 받는다.
+  await expect(page.getByText(/^-150,000원$|기존 금액 1,150,000원 → 변경 금액 1,000,000원/)).toBeVisible();
+  await page.getByRole('button', { name: /^(변경에 )?동의하기$/ }).click();
   await expect(page.getByText('150,000원', { exact: true })).toBeVisible();
   await expect(button(page, '금액 변경 요청 확인')).toHaveCount(0);
 });
