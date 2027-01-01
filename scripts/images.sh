@@ -15,6 +15,7 @@ PACKAGE=isajjim-e2e
 IMAGE=ghcr.io/fittruck/$PACKAGE
 VERSIONS=orgs/$OWNER/packages/container/$PACKAGE
 KEEP_DAYS=3 # longer than any run that may still pull an old image
+# Every image that is published. A run leaves out the AI server unless COMPOSE_PROFILES=ai.
 services=(backend ai frontend partner)
 
 # A hash of the files that define how a service is built.
@@ -82,7 +83,8 @@ prepare_one() {
 }
 
 start() {
-  local i service pids=()
+  local i service pids=() services=(backend frontend partner)
+  [ "${COMPOSE_PROFILES:-}" != ai ] || services+=(ai)
   for service in "${services[@]}"; do prepare_one "$service" & pids+=($!); done
   # Databases and storage need no image of ours, so they start while the images are built.
   docker compose up -d --quiet-pull mysql redis storage storage-init fixtures

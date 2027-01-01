@@ -1,9 +1,10 @@
 name: E2E
 
-# 네 저장소(백엔드·AI·고객 앱·파트너 앱)를 함께 띄워 E2E를 실행한다.
-# - 각 저장소의 PR: 그 저장소의 e2e.yml이 이 워크플로를 호출한다(PR 코드 + 나머지 세 저장소의 기본 브랜치).
+# 백엔드·고객 앱·파트너 앱을 함께 띄워 E2E를 실행한다.
+# AI 서버는 테스트가 호출하지 않으므로 ai_ref를 지정했을 때만(AI 저장소의 PR 등) 띄워 정상 기동을 확인한다.
+# - 각 저장소의 PR: 그 저장소의 e2e.yml이 이 워크플로를 호출한다(PR 코드 + 나머지 저장소의 기본 브랜치).
 # - 이 저장소의 PR: pr.yml이 같은 방식으로 호출하고 테스트를 3번씩 반복한다.
-# - 매일 03:00(KST): 네 저장소의 기본 브랜치 조합.
+# - 매일 03:00(KST): 세 저장소의 기본 브랜치 조합.
 # - 수동 실행: 저장소별 브랜치·커밋을 지정한다.
 # 결과는 PR에 표시만 하고 머지를 막지 않는다(필수 검사 아님).
 
@@ -22,7 +23,7 @@ on:
   workflow_dispatch:
     inputs:
       backend_ref: { description: "백엔드 브랜치·커밋 (비우면 기본 브랜치)", type: string, default: "" }
-      ai_ref: { description: "AI 브랜치·커밋 (비우면 기본 브랜치)", type: string, default: "" }
+      ai_ref: { description: "AI 브랜치·커밋 (비우면 AI 서버를 띄우지 않음)", type: string, default: "" }
       frontend_ref: { description: "프론트엔드 브랜치·커밋 (비우면 기본 브랜치)", type: string, default: "" }
       partner_ref: { description: "파트너 앱 브랜치·커밋 (비우면 기본 브랜치)", type: string, default: "" }
   schedule:
@@ -38,6 +39,7 @@ jobs:
     env:
       BACKEND_REPO: ${{ inputs.backend_repo || 'FitTruck/Isajjim-Backend' }}
       AI_REPO: ${{ inputs.ai_repo || 'FitTruck/Isajjim-AI' }}
+      COMPOSE_PROFILES: ${{ inputs.ai_ref && 'ai' || '' }}
       FRONTEND_REPO: ${{ inputs.frontend_repo || 'FitTruck/Isajjim-Frontend' }}
       PARTNER_REPO: ${{ github.repository == 'FitTruck/Isajjim-Partner' && github.event.pull_request.head.repo.full_name || 'FitTruck/Isajjim-Partner' }}
     steps:
@@ -54,7 +56,8 @@ jobs:
           ref: ${{ inputs.backend_ref }}
           path: Isajjim-Backend
           persist-credentials: false
-      - uses: actions/checkout@v7
+      - if: inputs.ai_ref
+        uses: actions/checkout@v7
         with:
           repository: ${{ env.AI_REPO }}
           ref: ${{ inputs.ai_ref }}
@@ -85,6 +88,7 @@ jobs:
             echo "| 저장소 | 커밋 |"
             echo "|---|---|"
             for dir in isajjim-e2e Isajjim-Backend Isajjim-AI Isajjim-Frontend Isajjim-Partner; do
+              [ -d "$dir" ] || continue
               echo "| $dir | \`$(git -C "$dir" log -1 --format='%h %s')\` |"
             done
           } >> "$GITHUB_STEP_SUMMARY"

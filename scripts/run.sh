@@ -2,6 +2,7 @@
 # One command: build and start the stack, run the tests, save service logs.
 #   bash scripts/run.sh            # run and tear down
 #   KEEP=1 bash scripts/run.sh     # leave the stack running for debugging
+#   COMPOSE_PROFILES=ai bash scripts/run.sh   # also start the AI server
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export E2E_DIR="$PWD"
@@ -11,7 +12,7 @@ logs=logs
 collect_logs() {
   mkdir -p "$logs"
   docker compose ps -a > "$logs/compose-ps.txt" 2>&1 || true
-  for service in backend ai frontend partner storage storage-init mysql redis fixtures; do
+  for service in $(docker compose config --services); do
     docker compose logs --no-color --timestamps "$service" > "$logs/$service.log" 2>&1 || true
   done
 }
@@ -19,7 +20,8 @@ collect_logs() {
 cleanup() {
   collect_logs
   if [ "${KEEP:-0}" != "1" ]; then
-    docker compose down -v --remove-orphans > /dev/null 2>&1 || true
+    # Every profile: an AI server kept by an earlier run must go too.
+    docker compose --profile '*' down -v --remove-orphans > /dev/null 2>&1 || true
   fi
 }
 # Logs are kept whether the build, the startup or a test fails.

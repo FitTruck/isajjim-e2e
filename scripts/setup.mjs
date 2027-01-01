@@ -67,7 +67,7 @@ write('backend.env', env({
   LOCAL_DB_PASSWORD: stack.dbPassword,
   LOCAL_REDIS_HOST: 'redis',
   LOCAL_REDIS_PORT: 6379,
-  AI_MODE: 'gemini', // backends without this setting use the AI server below
+  AI_MODE: 'gemini', // the AI server below is not called in this mode
   AI_USE_SERVER: 'true',
   AI_BASE_URL: 'http://localhost:8000',
   AUTH_TOKEN: stack.authToken,
