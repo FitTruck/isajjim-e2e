@@ -5,12 +5,12 @@ import { BACKEND, signUp } from './support/stack';
 // The same requests the app makes, without a browser. When the web test fails,
 // this one tells whether the break is in the services or in the UI.
 
-test('photo upload is analysed by the AI server and stored in millimetres', async ({ request }) => {
+test('photo upload is analysed and stored in millimetres', async ({ request }) => {
   const session = await signUp(request);
   const estimateId = await createEstimate(request, session, [roomPhoto]);
 
   const estimate = await analysisOutcome(request, session, estimateId);
-  expect(estimate.aiStatus, 'AI callback was accepted (check ai/backend logs on failure)').toBe('COMPLETED');
+  expect(estimate.aiStatus, 'the analysis finishes (check the backend log on failure)').toBe('COMPLETED');
 
   const furniture = estimate.images[0].furnitureList;
   expect(furniture.map((f: any) => f.label).sort()).toEqual(['DINING_TABLE', 'SOFA']);

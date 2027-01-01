@@ -6,7 +6,7 @@ import { BACKEND, FRONTEND, PARTNER, ROOM_PHOTO, type Session } from './stack';
 export const PHONE = { width: 390, height: 844 };
 
 export const roomPhoto = readFileSync(ROOM_PHOTO);
-/** Uploads like any photo, but the AI server cannot decode it. */
+/** Uploads like any photo, but the analysis cannot decode it. */
 export const unreadablePhoto = Buffer.from('not an image '.repeat(200));
 
 export const auth = (session: Session) => ({ Authorization: `Bearer ${session.accessToken}` });

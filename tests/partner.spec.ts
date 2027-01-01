@@ -8,7 +8,8 @@ import {
 import { signUp, type Session } from './support/stack';
 
 // The moving company's side of a move, by the rules in the backend's docs/partner-app.md.
-// Partners from earlier tests may receive these requests too, so nothing here counts partners.
+// Tests run side by side: partners of other tests may receive these requests and the partners here may
+// receive theirs, so nothing here counts partners or the requests a partner has received.
 
 const approvalStatus = async (request: APIRequestContext, { session }: Partner) =>
   (await call(request, session, 'GET', '/partner-applications/me')).approvalStatus;
@@ -345,26 +346,26 @@ test('withdrawing or declining a quote updates both lists and the partner can of
   const partner = await approvedPartner(request, admin, district);
   const { quoteRequestId } = await requestQuotes(request, customer, district);
   const path = `/partner/quote-requests/${quoteRequestId}`;
-  const list = (status: string) => call(request, partner.session, 'GET', `/partner/quote-requests?status=${status}`);
+  const list = async (status: string) =>
+    (await call(request, partner.session, 'GET', `/partner/quote-requests?status=${status}`))
+      .content.filter((received: any) => received.quoteRequestId === quoteRequestId);
   const offers = async () => (await customerView(request, customer, quoteRequestId)).quotes;
 
-  expect(await list('RECEIVED')).toMatchObject({
-    totalElements: 1, content: [{ quoteRequestId, status: 'RECEIVED', canSendQuote: true }],
-  });
+  expect(await list('RECEIVED')).toMatchObject([{ status: 'RECEIVED', canSendQuote: true }]);
   await sendQuote(request, partner, quoteRequestId, 450_000);
-  expect((await list('RECEIVED')).content).toEqual([]);
-  expect((await list('SENT')).content).toMatchObject([{ quoteRequestId, price: 450_000 }]);
+  expect(await list('RECEIVED')).toEqual([]);
+  expect(await list('SENT')).toMatchObject([{ quoteRequestId, price: 450_000 }]);
   expect(await offers()).toMatchObject([{ price: 450_000 }]);
 
   await call(request, partner.session, 'DELETE', `${path}/quote`);
-  expect((await list('SENT')).content).toEqual([]);
-  expect((await list('RECEIVED')).content).toMatchObject([{ quoteRequestId, canSendQuote: true }]);
+  expect(await list('SENT')).toEqual([]);
+  expect(await list('RECEIVED')).toMatchObject([{ quoteRequestId, canSendQuote: true }]);
   expect(await offers()).toEqual([]);
 
   await call(request, partner.session, 'POST', `${path}/decline`);
-  expect((await list('DECLINED')).content).toMatchObject([{ quoteRequestId, canSendQuote: true }]);
+  expect(await list('DECLINED')).toMatchObject([{ quoteRequestId, canSendQuote: true }]);
   expect(await offers()).toEqual([]);
   await sendQuote(request, partner, quoteRequestId, 430_000);
-  expect((await list('DECLINED')).content).toEqual([]);
+  expect(await list('DECLINED')).toEqual([]);
   expect(await offers()).toMatchObject([{ partnerId: partner.session.userId, price: 430_000 }]);
 });

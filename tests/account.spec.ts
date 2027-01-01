@@ -1,3 +1,4 @@
+import { randomInt } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { auth, button, login, PHONE, roomPhoto } from './support/app';
 import { BACKEND, FRONTEND, ROOM_PHOTO, signUp } from './support/stack';
@@ -53,7 +54,7 @@ test('partner application is stored with its registration document', async ({ pa
   await page.goto(`${FRONTEND}/partner/apply`);
   await page.getByRole('button', { name: /^소형 이사/ }).click();
 
-  const digits = String(Date.now()).slice(-10); // registration numbers must be unique
+  const digits = String(randomInt(1_000_000_000, 10_000_000_000)); // registration numbers must be unique
   const field = (name: string) => page.getByRole('textbox', { name, exact: true });
   await field('업체명').fill('테스트 이사');
   await field('대표자명').fill('김이사');

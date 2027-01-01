@@ -15,6 +15,7 @@ PACKAGE=isajjim-e2e
 IMAGE=ghcr.io/fittruck/$PACKAGE
 VERSIONS=orgs/$OWNER/packages/container/$PACKAGE
 KEEP_DAYS=3 # longer than any run that may still pull an old image
+# Every image that is published. A run leaves out the AI server unless COMPOSE_PROFILES=ai.
 services=(backend ai frontend partner)
 
 # A hash of the files that define how a service is built.
@@ -24,26 +25,31 @@ recipe() {
   find compose.yaml docker -name compose.yaml -o -name "$name.*" | sort | xargs cat | git hash-object --stdin | cut -c1-8
 }
 
-tag() {
-  local dir commit
+source_dir() {
   case $1 in
-    backend) dir=${BACKEND_DIR:-../Isajjim-Backend} ;;
-    ai) dir=${AI_DIR:-../Isajjim-AI} ;;
-    frontend) dir=${FRONTEND_DIR:-../Isajjim-Frontend} ;;
-    partner) dir=${PARTNER_DIR:-../Isajjim-Partner} ;;
+    backend) echo "${BACKEND_DIR:-../Isajjim-Backend}" ;;
+    ai) echo "${AI_DIR:-../Isajjim-AI}" ;;
+    frontend) echo "${FRONTEND_DIR:-../Isajjim-Frontend}" ;;
+    partner) echo "${PARTNER_DIR:-../Isajjim-Partner}" ;;
   esac
-  commit=$(git -C "$dir" rev-parse HEAD) || return
+}
+
+tag() {
+  local commit
+  commit=$(git -C "$(source_dir "$1")" rev-parse HEAD) || return
   echo "$1-${commit:0:12}-$(recipe "$1")"
 }
 
 # Metro does not notice changed settings (.env, Babel, dependencies), so the tag of its
-# cache names all of them: every file in the frontend's root except the app and documents.
+# cache names all of them: every file in the app's root except the app and documents.
 metro_tag() {
   local settings
-  settings=$(git -C "${FRONTEND_DIR:-../Isajjim-Frontend}" ls-tree HEAD |
+  settings=$(git -C "$(source_dir "$1")" ls-tree HEAD |
     awk '$2 == "blob" && $4 !~ /^(App\.tsx|index\.js)$|\.md$/' | git hash-object --stdin) || return
-  echo "frontend-metro-${settings:0:12}-$(recipe frontend)"
+  echo "$1-metro-${settings:0:12}-$(recipe "$1")"
 }
+
+is_web() { [ "$1" = frontend ] || [ "$1" = partner ]; }
 
 report() {
   echo "$1"
@@ -52,11 +58,11 @@ report() {
 
 build() {
   local metro
-  if [ "$1" = frontend ]; then
-    metro=$IMAGE:$(metro_tag)
+  if is_web "$1"; then
+    metro=$IMAGE:$(metro_tag "$1")
     if docker manifest inspect "$metro" > /dev/null 2>&1; then
-      METRO_CACHE=$metro COMPOSE_FILE=${COMPOSE_FILE:-compose.yaml}:compose.metro.yaml docker compose build frontend
-      report "frontend: Metro 캐시 사용"
+      METRO_CACHE=$metro COMPOSE_FILE=${COMPOSE_FILE:-compose.yaml}:compose.metro.yaml docker compose build "$1"
+      report "$1: Metro 캐시 사용"
       return
     fi
   fi
@@ -77,10 +83,11 @@ prepare_one() {
 }
 
 start() {
-  local i service pids=()
+  local i service pids=() services=(backend frontend partner)
+  [ "${COMPOSE_PROFILES:-}" != ai ] || services+=(ai)
   for service in "${services[@]}"; do prepare_one "$service" & pids+=($!); done
   # Databases and storage need no image of ours, so they start while the images are built.
-  docker compose up -d --quiet-pull mysql redis storage fixtures
+  docker compose up -d --quiet-pull mysql redis storage storage-init fixtures
   for i in "${!services[@]}"; do
     wait "${pids[$i]}"
     docker compose up -d --no-build "${services[$i]}"
@@ -114,7 +121,7 @@ publish() {
     tag=$(tag "$service")
     if docker manifest inspect "$IMAGE:$tag" > /dev/null 2>&1; then report "$tag: 이미 있음"; continue; fi
     # Before the image: once the image exists, this is skipped.
-    [ "$service" != frontend ] || push frontend "$(metro_tag)" --set frontend.target=metro-export
+    ! is_web "$service" || push "$service" "$(metro_tag "$service")" --set "$service.target=metro-export"
     push "$service" "$tag" \
       --set "$service.cache-to=type=registry,ref=$IMAGE:$service-cache,mode=max,image-manifest=true"
     report "$tag: 게시"
@@ -123,7 +130,7 @@ publish() {
 
 clean() {
   local service current
-  current=placeholder,$(metro_tag)
+  current=placeholder,$(metro_tag frontend),$(metro_tag partner)
   for service in "${services[@]}"; do current="$current,$(tag "$service"),$service-cache"; done
   gh api --paginate "$VERSIONS/versions?per_page=100" |
     jq -r --arg current "$current" --argjson days "$KEEP_DAYS" '.[]

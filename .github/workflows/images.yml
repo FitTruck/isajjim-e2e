@@ -2,10 +2,10 @@ name: 이미지 게시
 
 # 네 저장소 기본 브랜치의 이미지를 미리 빌드해 비공개 패키지(ghcr.io/fittruck/isajjim-e2e)에 둔다.
 # E2E는 이 이미지를 받아 쓰고, 아직 없는 커밋만 직접 빌드한다. 이미지를 올리는 곳은 여기뿐이다.
-# 매시간 예약하지만 GitHub이 자주 건너뛴다. 바뀐 커밋이 없으면 아무것도 빌드하지 않는다.
+# 15분마다 예약하지만 GitHub이 자주 건너뛴다. 바뀐 커밋이 없으면 아무것도 빌드하지 않는다.
 on:
   schedule:
-    - cron: "17 * * * *"
+    - cron: "7,22,37,52 * * * *"
   workflow_dispatch:
   pull_request:
     branches: [main]
@@ -19,7 +19,8 @@ on:
     branches: [main]
     paths: *build-files
 
-concurrency: images
+# 예약 실행이 대기 중인 PR의 게시를 취소하지 않도록 PR마다 따로 묶는다.
+concurrency: images-${{ github.event.pull_request.number || 'main' }}
 
 permissions:
   contents: read

@@ -22,7 +22,7 @@ services:
     image: registry.k8s.io/pause:3.10
     ports:
       - "127.0.0.1:8080:8080" # backend
-      - "127.0.0.1:8000:8000" # ai
+      - "127.0.0.1:8000:8000" # ai (optional)
       - "127.0.0.1:9000:9000" # object storage (S3 compatible)
       - "127.0.0.1:8081:8081" # frontend (web build)
       - "127.0.0.1:8082:8082" # partner (web build)
@@ -67,16 +67,17 @@ services:
     image: chrislusf/seaweedfs:4.58
     depends_on: [storage]
     entrypoint: ["/bin/sh", "-c"]
-    # Read access for anonymous users is granted in s3.json, as the AI server
+    # Read access for anonymous users is granted in s3.json, as the backend
     # downloads photos by URL just like it does from the production bucket.
     command:
       - >-
-        until echo "s3.bucket.list" | weed shell -master=localhost:9333 >/dev/null 2>&1;
+        until echo "s3.bucket.list" | weed shell -master=localhost:9333 -filer=localhost:8888 >/dev/null 2>&1;
         do sleep 1; done;
-        { echo "s3.bucket.list" | weed shell -master=localhost:9333 | grep -qw isajjim-e2e ||
-          echo "s3.bucket.create -name isajjim-e2e" | weed shell -master=localhost:9333; } &&
+        { echo "s3.bucket.list" | weed shell -master=localhost:9333 -filer=localhost:8888 | grep -qw isajjim-e2e ||
+          echo "s3.bucket.create -name isajjim-e2e" | weed shell -master=localhost:9333 -filer=localhost:8888; } &&
         until wget -O /dev/null http://localhost:9000/ 2>&1 | grep -q 'HTTP/'; do sleep 1; done
     # Done once the S3 gateway answers at all; anonymous listing is meant to be refused (403).
+    # Naming the filer saves about 7 seconds of waiting for the master to announce it.
     # The bucket is created only if missing, so a stack left running from an earlier run still starts.
 
   fixtures:
@@ -103,8 +104,11 @@ services:
       redis: { condition: service_healthy }
       storage-init: { condition: service_completed_successfully }
 
+  # The backend calls Gemini itself (AI_MODE=gemini), so no test reaches this server.
+  # It runs only to check that it starts: COMPOSE_PROFILES=ai.
   ai:
     <<: *pod
+    profiles: [ai]
     build:
       context: ${AI_DIR:-../Isajjim-AI}
       args:

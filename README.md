@@ -1,12 +1,12 @@
 # isajjim-e2e
 
-Isajjim-Frontend, Isajjim-Partner, Isajjim-Backend, Isajjim-AI를 함께 띄워 핵심 흐름을 확인하는 E2E 테스트.
+Isajjim-Frontend, Isajjim-Partner, Isajjim-Backend를 함께 띄워 핵심 흐름을 확인하는 E2E 테스트.
 
 ## 무엇을 확인하나
 
 | 테스트 | 확인 내용 |
 |---|---|
-| `api.spec.ts` 업로드·분석 | 로그인 → 사진 업로드 → 견적 생성 → AI 분석·콜백 → 가구 저장(mm 단위) |
+| `api.spec.ts` 업로드·분석 | 로그인 → 사진 업로드 → 견적 생성 → 사진 분석 → 가구 저장(mm 단위) |
 | `api.spec.ts` 콜백 인증 | 토큰이 없거나 틀린 콜백은 401 |
 | `api.spec.ts`·`web.spec.ts` 분석 실패 | 읽을 수 있는 사진이 없으면 실패를 화면에 표시하고 다시 제출하면 복구, 한 장이라도 못 읽으면 견적 전체를 실패로 처리 |
 | `api.spec.ts` 접근 권한 | 다른 사용자(403)와 비로그인(401)은 견적 조회·수정 불가 |
@@ -35,7 +35,7 @@ Isajjim-Frontend, Isajjim-Partner, Isajjim-Backend, Isajjim-AI를 함께 띄워 
 
 ## 실행
 
-Docker와 Node 22 이상이 필요하다. 업체 채팅 테스트는 Node의 내장 WebSocket을 사용한다. 네 저장소를 이 저장소와 같은 상위 폴더에 두거나 `FRONTEND_DIR`, `PARTNER_DIR`, `BACKEND_DIR`, `AI_DIR`로 경로를 지정한다.
+Docker와 Node 22 이상이 필요하다. 업체 채팅 테스트는 Node의 내장 WebSocket을 사용한다. 세 저장소를 이 저장소와 같은 상위 폴더에 두거나 `FRONTEND_DIR`, `PARTNER_DIR`, `BACKEND_DIR`로 경로를 지정한다. AI 서버도 띄울 때는 Isajjim-AI(`AI_DIR`)도 필요하다.
 
 ```bash
 npm ci
@@ -44,6 +44,7 @@ npm run e2e                 # 빌드 → 기동 → 테스트 → 정리
 npm run e2e -- tests/partner.spec.ts   # 업체 API만 실행
 npm run e2e -- tests/partner-application.spec.ts tests/partner-web.spec.ts   # 파트너 웹만 실행
 KEEP=1 npm run e2e          # 실패 원인을 보려면 스택을 남긴다
+COMPOSE_PROFILES=ai npm run e2e   # AI 서버도 띄워 정상 기동을 확인한다
 ```
 
 `npm run e2e`는 견적을 받을 수 있는 서울 업체 한 곳을 Compose의 테스트 DB에 준비한다.
@@ -68,14 +69,15 @@ node scripts/check-packing-study.mjs ../Isajjim-Frontend/dist/packing-study
 
 - **한 네트워크 공간**: backend, ai, storage, frontend, partner가 `pod` 컨테이너의 네트워크를 공유한다. 브라우저와 서버가 같은 `localhost` 주소를 쓰고, 백엔드의 "HTTPS 또는 로컬 주소만" 규칙도 그대로 지킨다.
 - **Gemini**: 스택은 `AI_MODE=gemini`로 백엔드를 띄운다. 이 설정을 아는 백엔드는 AI 서버를 거치지 않고 Gemini API를 직접 부르며, `fixtures/gemini.js`가 그 API를 대신해 같은 고정 결과를 답한다. 읽을 수 없는 사진과 키가 없는 요청은 거절한다.
-- **AI**: `PIPELINE_MODE=fake`. 사진 다운로드·API·콜백은 실제 코드이고, 모델 추론만 고정 결과(소파, 식탁)로 바꾼다. GPU 없이 CPU에서 돈다.
+- **AI 서버**: 테스트가 호출하지 않아 기본으로는 띄우지 않는다. AI 저장소의 PR처럼 `ai_ref`를 지정한 실행에서만 띄워 정상 기동을 확인한다. `PIPELINE_MODE=fake`. 사진 다운로드·API·콜백은 실제 코드이고, 모델 추론만 고정 결과(소파, 식탁)로 바꾼다. GPU 없이 CPU에서 돈다.
 - 박스 접수 테스트는 외부 주소 검색을 대체한다. 의류 사례에서는 분석 조회에 두 묶음의 고정 치수 또는 규격별 추정량을 추가한다. 미측정 사례는 조회에서 소파 치수를 비운다. 중복 사진 검증은 조회 응답을 그대로 쓰며 수량 변경·접수·재조회에는 로컬 API를 사용한다.
 - **저장소**: SeaweedFS가 S3를 대신한다(`INFRA_AWS_S3_ENDPOINT`).
 - **로그인**: 앱 로그인 API(`/api/v1/auth/oauth/register`)에 테스트용 카카오 ID 토큰을 보낸다. 백엔드는 가짜 JWKS로 서명을 검증한다. 우회 API는 없다.
 - 파트너 앱에서 공용 워크플로를 호출하면 PR의 최신 커밋 또는 수동 실행에서 선택한 커밋을 빌드한다. 이 저장소에서 수동으로 실행할 때는 `partner_ref`로 브랜치나 커밋을 지정할 수 있다.
 - **이 저장소의 PR**: 타입 검사 뒤 전체 테스트를 3번씩 반복한다. 다른 저장소에 이름이 같은 브랜치의 열린 PR이 있으면 그 커밋과 함께 돌린다. 항상 통과하는 테스트는 자동으로 걸러지지 않으므로, 새 테스트는 고치기 전 코드에서 실패하는지 확인해 PR에 적는다.
-- **CI 이미지 재사용**: 네 저장소 기본 브랜치의 이미지를 비공개 패키지 `ghcr.io/fittruck/isajjim-e2e`에 커밋별로 두고(`images.yml`, 매시간 예약이지만 GitHub이 자주 건너뛴다), E2E는 바뀐 저장소만 빌드한다. 이미지가 없거나 읽을 권한이 없으면 소스에서 빌드하므로 결과는 같고 시간만 더 걸린다. 다른 저장소가 받으려면 패키지 설정의 Manage Actions access에서 읽기 권한을 주고, 그 저장소의 `e2e.yml`에 `packages: read`를 적는다.
-- **CI 시간 단축**: 이미지를 받거나 빌드하는 동안 DB·저장소와 준비된 서버를 먼저 띄운다(`scripts/images.sh start`). 웹 빌드는 이미지와 함께 게시한 Metro 변환 캐시에서 시작해 바뀐 파일만 다시 변환한다. 설정 파일이나 의존성이 바뀌면 캐시 없이 빌드한다.
+- **CI 이미지 재사용**: 네 저장소 기본 브랜치의 이미지를 비공개 패키지 `ghcr.io/fittruck/isajjim-e2e`에 커밋별로 두고(`images.yml`, 15분마다 예약하지만 GitHub이 자주 건너뛴다), E2E는 바뀐 저장소만 빌드한다. 이미지가 없거나 읽을 권한이 없으면 소스에서 빌드하므로 결과는 같고 시간만 더 걸린다. 다른 저장소가 받으려면 패키지 설정의 Manage Actions access에서 읽기 권한을 주고, 그 저장소의 `e2e.yml`에 `packages: read`를 적는다.
+- **동시 실행**: 테스트는 기본 2개씩 함께 돈다(`E2E_WORKERS`로 변경). 테스트마다 사용자를 새로 만들고, 업체를 확인하는 테스트는 지역도 새로 만든다. 업체가 받은 요청의 전체 개수처럼 다른 테스트가 바꿀 수 있는 값은 확인하지 않는다.
+- **CI 시간 단축**: 이미지를 받거나 빌드하는 동안 DB·저장소와 준비된 서버를 먼저 띄운다(`scripts/images.sh start`). 두 웹 앱의 빌드는 이미지와 함께 게시한 Metro 변환 캐시에서 시작해 바뀐 파일만 다시 변환한다. 설정 파일이나 의존성이 바뀌면 캐시 없이 빌드한다.
 - **비밀값**: `scripts/setup.mjs`가 실행마다 `.e2e/`에 일회용 값을 만든다. 실제 비밀값은 쓰지 않는다.
 
 ## 다루지 않는 것

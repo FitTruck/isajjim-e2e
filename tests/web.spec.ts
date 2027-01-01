@@ -23,7 +23,7 @@ test('user uploads a room photo and sees the analysed furniture', async ({ page,
 
 test('user recovers from a failed analysis by submitting the photo again', async ({ page, request }) => {
   await login(page, await signUp(request));
-  // Only the stored bytes are damaged. The upload, the analysis and the failure callback are real.
+  // Only the stored bytes are damaged. The upload, the analysis and its failure are real.
   const upload = /X-Amz-Signature=/;
   await page.route(upload, route =>
     route.request().method() === 'PUT' ? route.continue({ postData: unreadablePhoto }) : route.continue());
