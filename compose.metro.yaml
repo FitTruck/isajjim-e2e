@@ -1,7 +1,11 @@
 # CI only: start the web build from the transform cache published with the last image
 # (scripts/images.sh). Metro checks each file's content, so changed files are transformed again.
+# Each app has a cache of its own, so they are built one per command.
+x-metro: &metro
+  build:
+    additional_contexts:
+      metro-cache: docker-image://${METRO_CACHE}
+
 services:
-  frontend:
-    build:
-      additional_contexts:
-        metro-cache: docker-image://${METRO_CACHE}
+  frontend: *metro
+  partner: *metro

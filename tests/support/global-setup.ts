@@ -17,7 +17,7 @@ export default async function globalSetup() {
     let reason = '';
     while (!(await ready().catch(error => { reason = String(error.cause ?? error); return false; }))) {
       if (Date.now() > deadline) throw new Error(`${name} did not become ready. ${reason}`);
-      await new Promise(resolve => setTimeout(resolve, 2000));
+      await new Promise(resolve => setTimeout(resolve, 500));
     }
   }
 }

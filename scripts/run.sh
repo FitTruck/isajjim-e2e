@@ -37,11 +37,10 @@ fi
 
 # Wait until Hibernate has finished adding indexes and foreign keys, not just tables.
 docker compose exec -T fixtures sh -eu -c '
-  attempts=0
+  deadline=$(($(date +%s)+240))
   until wget -q -T 2 -O /dev/null http://127.0.0.1:8080/api/health; do
-    attempts=$((attempts+1))
-    if [ "$attempts" -ge 120 ]; then echo "Backend did not become ready" >&2; exit 1; fi
-    sleep 2
+    if [ "$(date +%s)" -ge "$deadline" ]; then echo "Backend did not become ready" >&2; exit 1; fi
+    sleep 0.5
   done
 '
 docker compose exec -T mysql sh -eu -c '
