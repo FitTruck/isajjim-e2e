@@ -1,7 +1,8 @@
 name: E2E
 
 # 네 저장소(백엔드·AI·고객 앱·파트너 앱)를 함께 띄워 E2E를 실행한다.
-# - 각 저장소의 PR: 그 저장소의 e2e.yml이 이 워크플로를 호출한다(PR 코드 + 나머지 세 저장소의 기본 브랜치).
+# - 각 저장소의 PR: 그 저장소의 e2e.yml이 이 워크플로를 호출한다(PR 코드 + 나머지 저장소의 기본 브랜치).
+#   이름이 같은 브랜치로 열린 PR이 다른 저장소(이 저장소 포함)에 있으면 그 PR의 커밋을 쓴다.
 # - 이 저장소의 PR: pr.yml이 같은 방식으로 호출하고 테스트를 3번씩 반복한다.
 # - 매일 03:00(KST): 네 저장소의 기본 브랜치 조합.
 # - 수동 실행: 저장소별 브랜치·커밋을 지정한다.
@@ -17,7 +18,7 @@ on:
       frontend_repo: { type: string, default: FitTruck/Isajjim-Frontend }
       frontend_ref: { type: string, default: "" }
       partner_ref: { type: string, default: "" }
-      e2e_ref: { type: string, default: main }
+      e2e_ref: { type: string, default: "" }
       repeat: { type: number, default: 1 }
   workflow_dispatch:
     inputs:
@@ -25,6 +26,7 @@ on:
       ai_ref: { description: "AI 브랜치·커밋 (비우면 기본 브랜치)", type: string, default: "" }
       frontend_ref: { description: "프론트엔드 브랜치·커밋 (비우면 기본 브랜치)", type: string, default: "" }
       partner_ref: { description: "파트너 앱 브랜치·커밋 (비우면 기본 브랜치)", type: string, default: "" }
+      pair_branch: { description: "짝 PR의 브랜치 이름 (위에서 비운 저장소는 이 이름으로 열린 PR을 쓴다)", type: string, default: "" }
   schedule:
     - cron: "0 18 * * *"
 
@@ -45,31 +47,48 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: FitTruck/isajjim-e2e
-          ref: ${{ inputs.e2e_ref || github.sha }}
+          ref: ${{ inputs.e2e_ref || (github.repository == 'FitTruck/isajjim-e2e' && github.sha) || 'main' }}
+          path: isajjim-e2e
+          persist-credentials: false
+      - name: 짝 PR 찾기
+        id: pair
+        if: inputs.pair_branch || github.head_ref
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OWNER: FitTruck
+          BRANCH: ${{ inputs.pair_branch || github.head_ref }}
+          REQUIRE_PAIR: ${{ inputs.pair_branch }} # 직접 적은 이름에 열린 PR이 없으면 실패시킨다
+        run: bash isajjim-e2e/scripts/find-pairs.sh >> "$GITHUB_OUTPUT"
+      - name: 짝 PR의 테스트 코드 받기
+        if: steps.pair.outputs.e2e && !inputs.e2e_ref
+        uses: actions/checkout@v7
+        with:
+          repository: FitTruck/isajjim-e2e
+          ref: ${{ steps.pair.outputs.e2e }}
           path: isajjim-e2e
           persist-credentials: false
       - uses: actions/checkout@v7
         with:
           repository: ${{ env.BACKEND_REPO }}
-          ref: ${{ inputs.backend_ref }}
+          ref: ${{ inputs.backend_ref || steps.pair.outputs.backend }}
           path: Isajjim-Backend
           persist-credentials: false
       - uses: actions/checkout@v7
         with:
           repository: ${{ env.AI_REPO }}
-          ref: ${{ inputs.ai_ref }}
+          ref: ${{ inputs.ai_ref || steps.pair.outputs.ai }}
           path: Isajjim-AI
           persist-credentials: false
       - uses: actions/checkout@v7
         with:
           repository: ${{ env.PARTNER_REPO }}
-          ref: ${{ inputs.partner_ref || (github.repository == 'FitTruck/Isajjim-Partner' && (github.event.pull_request.head.sha || github.sha)) || '' }}
+          ref: ${{ inputs.partner_ref || (github.repository == 'FitTruck/Isajjim-Partner' && (github.event.pull_request.head.sha || github.sha)) || steps.pair.outputs.partner }}
           path: Isajjim-Partner
           persist-credentials: false
       - uses: actions/checkout@v7
         with:
           repository: ${{ env.FRONTEND_REPO }}
-          ref: ${{ inputs.frontend_ref }}
+          ref: ${{ inputs.frontend_ref || steps.pair.outputs.frontend }}
           path: Isajjim-Frontend
           persist-credentials: false
           # 앱이 쓰지 않는 3D 원본(602MB)은 받지 않는다. 앱이 쓰기 시작하면 빌드가 실패해 알 수 있다.
