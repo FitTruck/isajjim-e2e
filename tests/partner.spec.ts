@@ -308,6 +308,38 @@ test('a partner takes one move a day and can offer again once it cancels', async
   expect(await schedule()).toMatchObject([{ quoteRequestId: secondId, price: 480_000 }]);
 });
 
+test('days off decide who is asked, and a new day off holds back quotes already sent', async ({ request }) => {
+  const [admin, customer, district] = [await createAdmin(request), await signUp(request), newDistrict()];
+  const [partner, resting] = [
+    await approvedPartner(request, admin, district), await approvedPartner(request, admin, district),
+  ];
+  const service = { regions: ['SEOUL', 'GYEONGGI'], oneTonTruckCount: 1, twoPointFiveTonTruckCount: 0, fiveTonTruckCount: 0 };
+  const changeDays = ({ session }: Partner, days: object) =>
+    call(request, session, 'PUT', '/partner/service-info', { ...service, ...days });
+  const { quoteRequestId: sentId, movingDate } = await requestQuotes(request, customer, district);
+  await changeDays(resting, { closedDates: [movingDate] });
+  const { quoteRequestId } = await requestQuotes(request, customer, district, movingDate);
+  expect((await api(request, partner.session, 'GET', `/partner/quote-requests/${quoteRequestId}`)).status).toBe(200);
+  expect((await api(request, resting.session, 'GET', `/partner/quote-requests/${quoteRequestId}`)).status).not.toBe(200);
+
+  await sendQuote(request, partner, sentId, 450_000);
+  await changeDays(partner, { closedDates: [movingDate] });
+  const { notifications } = await call(request, customer, 'GET', '/notifications?target=CUSTOMER');
+  expect(notifications).toContainEqual(expect.objectContaining({ quoteRequestId: sentId, type: 'QUOTE_UNAVAILABLE' }));
+  expect((await partnerView(request, partner, quoteRequestId)).request)
+    .toMatchObject({ canSendQuote: false, dayClosed: true, dayBooked: false });
+  const late = await api(request, partner.session, 'PUT', `/partner/quote-requests/${quoteRequestId}/quote`, { price: 450_000 });
+  expect([late.status, late.body.code]).toEqual([409, 'QUOTE-018']);
+  const [{ quoteId, price }] = (await customerView(request, customer, sentId)).quotes;
+  const refused = await api(request, customer, 'POST', `/quote-requests/${sentId}/select`, { quoteId, price });
+  expect([refused.status, refused.body.code]).toEqual([409, 'QUOTE-014']);
+
+  await changeDays(partner, { closedDates: [] });
+  await selectQuote(request, customer, sentId, partner);
+  const reserved = await api(request, partner.session, 'PUT', '/partner/service-info', { ...service, closedDates: [movingDate] });
+  expect([reserved.status, reserved.body.code]).toEqual([409, 'PARTNER-006']);
+});
+
 test('withdrawing or declining a quote updates both lists and the partner can offer again', async ({ request }) => {
   const [admin, customer, district] = [await createAdmin(request), await signUp(request), newDistrict()];
   const partner = await approvedPartner(request, admin, district);
