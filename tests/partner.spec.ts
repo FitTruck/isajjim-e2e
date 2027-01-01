@@ -261,7 +261,7 @@ test('the customer must see the latest quote and agree to any later price change
   }
 });
 
-test('one truck cannot be booked twice on the same day until the partner cancels', async ({ request }) => {
+test('a partner takes one move a day and can offer again once it cancels', async ({ request }) => {
   const [admin, district] = [await createAdmin(request), newDistrict()];
   const partner = await approvedPartner(request, admin, district);
   const [first, second] = [await signUp(request), await signUp(request)];
@@ -281,6 +281,12 @@ test('one truck cannot be booked twice on the same day until the partner cancels
   });
   expect(await schedule()).toMatchObject([{ quoteRequestId: firstId }]);
 
+  // The booked day closes the other request to new prices.
+  expect((await partnerView(request, partner, secondId)).request).toMatchObject({ canSendQuote: false, dayBooked: true });
+  expect((await customerView(request, second, secondId)).quotes).toMatchObject([{ quoteId, dayBooked: true }]);
+  const resend = await api(request, partner.session, 'PUT', `/partner/quote-requests/${secondId}/quote`, { price: 470_000 });
+  expect([resend.status, resend.body.code]).toEqual([409, 'QUOTE-017']);
+
   const reason = '차량 정비';
   await call(request, partner.session, 'POST', `/partner/quote-requests/${firstId}/cancel`, { reason });
   const canceled = { status: 'CANCELED', canceledBy: 'PARTNER', cancelReason: reason };
@@ -292,6 +298,8 @@ test('one truck cannot be booked twice on the same day until the partner cancels
   expect(partnerRecord.estimate).toBeUndefined();
   expect(partnerRecord.customerName).toBeUndefined();
   expect(await schedule()).toEqual([]);
+  expect((await partnerView(request, partner, secondId)).request).toMatchObject({ canSendQuote: true, dayBooked: false });
+  expect((await customerView(request, second, secondId)).quotes).toMatchObject([{ quoteId, dayBooked: false }]);
 
   await call(request, second, 'POST', select, { quoteId, price });
   expect(await customerView(request, second, secondId)).toMatchObject({

@@ -21,8 +21,4 @@ ON DUPLICATE KEY UPDATE moving_scale = moving_scale;
 INSERT INTO partner_service_regions (partner_profile_id, region)
 VALUES (@profile_id, 'SEOUL')
 ON DUPLICATE KEY UPDATE region = region;
-INSERT INTO partner_available_days (partner_profile_id, day_of_week)
-VALUES (@profile_id, 'MONDAY'), (@profile_id, 'TUESDAY'), (@profile_id, 'WEDNESDAY'),
-       (@profile_id, 'THURSDAY'), (@profile_id, 'FRIDAY'), (@profile_id, 'SATURDAY'), (@profile_id, 'SUNDAY')
-ON DUPLICATE KEY UPDATE day_of_week = day_of_week;
 COMMIT;

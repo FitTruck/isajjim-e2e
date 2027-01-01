@@ -67,9 +67,8 @@ test('partner application is stored with its registration document', async ({ pa
   expect((await uploaded).status()).toBe(200);
   await expect(page.getByRole('progressbar')).toHaveCount(0); // the form ignores submits while uploading
   await button(page, '서울').click();
-  await button(page, '1톤').click();
   await expect(button(page, '신청하기')).toBeDisabled();
-  await button(page, '평일').click();
+  await button(page, '1톤').click();
   await button(page, '신청하기').click();
   await expect(page.getByText('승인되면 알림으로 알려드려요')).toBeVisible();
 
@@ -82,7 +81,6 @@ test('partner application is stored with its registration document', async ({ pa
     movingScales: ['SMALL'],
     serviceInfo: { regions: ['SEOUL'], oneTonTruckCount: 1 },
   });
-  expect(application.serviceInfo.availableDays.sort()).toEqual(['FRIDAY', 'MONDAY', 'THURSDAY', 'TUESDAY', 'WEDNESDAY']);
   const document = await request.get(application.businessRegistrationImageUrl);
   expect((await document.body()).equals(roomPhoto), 'the stored document is the chosen file').toBe(true);
 });

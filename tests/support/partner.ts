@@ -17,7 +17,7 @@ export const uniqueWord = () => Array.from({ length: 10 }, () => String.fromChar
 
 /**
  * Partners based in the district the customer leaves are recommended before other partners.
- * A district of its own keeps partners left by earlier tests from taking the 10 places.
+ * A district of its own keeps partners left by earlier tests from taking the 20 places.
  */
 export const newDistrict = () => `${uniqueWord()}구`;
 
@@ -45,7 +45,7 @@ export async function createAdmin(request: APIRequestContext): Promise<Session> 
   return session;
 }
 
-/** Applies as a small-move company with one 1-ton truck that works every day. */
+/** Applies as a small-move company with one 1-ton truck. */
 export async function applyAsPartner(
   request: APIRequestContext, district: string, regions = ['SEOUL', 'GYEONGGI'],
 ): Promise<Partner> {
@@ -62,7 +62,6 @@ export async function applyAsPartner(
     movingScales: ['SMALL'],
     serviceInfo: {
       regions, oneTonTruckCount: 1, twoPointFiveTonTruckCount: 0, fiveTonTruckCount: 0,
-      availableDays: ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'],
     },
   });
   return { session, profileId: id, companyName, contactPhone };

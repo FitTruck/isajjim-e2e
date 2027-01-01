@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { button, login, loginPartner, PHONE } from './support/app';
 import { bringMovingDayForward } from './support/db';
 import {
-  addresses, approvedPartner, call, createAdmin, newDistrict, requestQuotes, sendQuote, uniqueWord,
+  addresses, approvedPartner, call, createAdmin, newDistrict, requestQuotes, selectQuote, sendQuote, uniqueWord,
 } from './support/partner';
 import { FRONTEND, signUp } from './support/stack';
 
@@ -86,4 +86,26 @@ test('a customer books the quote a partner sent and both finish the move on thei
   expect(await call(request, customer, 'GET', `/quote-requests/${quoteRequestId}`)).toMatchObject({
     status: 'COMPLETED', quotes: [{ partnerId: chosen.session.userId, status: 'COMPLETED', price: 450_000 }],
   });
+});
+
+test('a quote from a partner booked that day is shown as unavailable and cannot be paid', async ({ page, request }) => {
+  const [admin, customer, rival, district] = [
+    await createAdmin(request), await signUp(request), await signUp(request), newDistrict()];
+  const booked = await approvedPartner(request, admin, district);
+  const free = await approvedPartner(request, admin, district);
+  const { quoteRequestId, movingDate } = await requestQuotes(request, customer, district);
+  const { quoteRequestId: rivalId } = await requestQuotes(request, rival, district, movingDate);
+  await sendQuote(request, booked, quoteRequestId, 450_000);
+  await sendQuote(request, free, quoteRequestId, 520_000);
+  await sendQuote(request, booked, rivalId, 480_000);
+  await selectQuote(request, rival, rivalId, booked);
+
+  await login(page, customer);
+  await page.goto(`${FRONTEND}/my-estimate`);
+  await page.getByRole('button', { name: /견적 1개 도착/ }).filter({ hasText: district }).click();
+  await expect(page.getByText('예약 불가', { exact: true })).toHaveCount(1);
+  await expect(page.getByText(free.companyName, { exact: true })).toBeVisible();
+  await button(page, '채팅하기').last().click(); // unavailable quotes come last
+  await expect(button(page, '그날은 예약할 수 없어요')).toBeDisabled();
+  await expect(button(page, '결제 요청 확인하기')).toHaveCount(0);
 });

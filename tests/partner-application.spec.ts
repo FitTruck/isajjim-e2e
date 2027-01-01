@@ -28,11 +28,10 @@ test('a new partner applies on the web, enters home after approval and signs out
   await expect(button(page, '사업자등록증 사진 바꾸기')).toBeVisible();
 
   await page.getByRole('checkbox', { name: '부산' }).click();
+  await expect(button(page, '신청하기')).toBeDisabled();
   await button(page, '보유 트럭, 트럭을 골라 주세요').click();
   await button(page, '1톤 트럭 늘리기').click();
   await button(page, '선택 완료').click();
-  await expect(button(page, '신청하기')).toBeDisabled();
-  await page.getByRole('checkbox', { name: '월', exact: true }).click();
   await button(page, '신청하기').click();
   await expect(page.getByText('승인되면 알림으로 알려드려요')).toBeVisible();
   await expect(page.getByText(companyName)).toBeVisible();
@@ -42,7 +41,7 @@ test('a new partner applies on the web, enters home after approval and signs out
     userId: session.userId, approvalStatus: 'PENDING', companyName, representativeName: '김이사', contactPhone,
     businessRegistrationNumber: digits.replace(/^(\d{3})(\d{2})(\d{5})$/, '$1-$2-$3'),
     businessAddress: '부산 해운대구 테스트로 1', movingScales: ['SMALL'],
-    serviceInfo: { regions: ['BUSAN'], oneTonTruckCount: 1, availableDays: ['MONDAY'] },
+    serviceInfo: { regions: ['BUSAN'], oneTonTruckCount: 1 },
   });
   const document = await request.get(application.businessRegistrationImageUrl);
   expect((await document.body()).equals(roomPhoto), 'the saved registration document matches the upload').toBe(true);
